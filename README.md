@@ -1,6 +1,10 @@
 ﻿# MegaMoe 计算器（网页版）
 
-三个纯理论工具的**实时交互版**，改配置即时出数，不再需要"跑一遍 Python → 生成 PNG/CSV → 打开看"：
+- **🗺 路线图页**（默认首页）：MegaMoe 的演进里程碑，按 5 个阶段（P0 破土 → P4 归一迁仓）列出，
+  每条带日期、主题标签、commit hash；支持按主题过滤。数据全部来自真实 git 历史（旧仓 201 个
+  MegaMoe 提交 + 新仓 DeepEP main），**只列已完成项，计划项待补**
+
+其余三个是纯理论工具的**实时交互版**，改配置即时出数，不再需要"跑一遍 Python → 生成 PNG/CSV → 打开看"：
 
 - **🧠 显存分析页**（默认页）：MegaMoe BF16 训练前向/反向的显存（HBM）账本，
   字节公式与 kernel 布局逐项一致，基于 docs《MegaMoe_BF16_前向持久Workspace第一版与反向适配》
@@ -163,6 +167,7 @@ UDMA 后端仅在 `codex/deepep-udma-backend` 分支，`main` 已改走 URMA pee
 > 本目录位于独立 worktree `C:\MegaMoe\roofline_web`（分支 `roofline-web-tool`），
 > 与其他 worktree 隔离，避免被 `git clean` / 分支清理误删。日常起服务：
 > `python -m http.server 8791 --directory C:\MegaMoe\roofline_web\test\bigop_fused\roofline_web`
+
 
 
 

@@ -22,7 +22,8 @@ for (const id of ["tabRoofline", "tabMemory", "tabMfu", "memKpis", "memTbl", "me
   "mfuForm", "in-mfu-ms", "in-mfu-base", "in-mfu-ep", "in-mfu-f", "mfuKpis", "mfuRoofKpis",
   "tabPipe", "pipeFwdTbl", "pipeBwdTbl", "pipeTraceTbl", "segFwdSched", "segBwdSave",
   "ganttCard", "ganttFile", "ganttDemo", "ganttHost", "ganttEmpty", "ganttLegend", "ganttMeta",
-  "pipeSchematic", "schedHost", "schedLegend", "schedCaption", "segSched", "segWaves"])
+  "pipeSchematic", "schedHost", "schedLegend", "schedCaption", "segSched", "segWaves",
+  "tabRoad", "roadmapHost", "roadmapSummary", "roadmapFilter"])
   ok(html.includes(`id="${id}"`), `容器 id=${id}`);
 ok(html.includes("实测 MFU"), "MFU 卡片标题");
 ok(html.includes("Wave 循环，五阶段") && html.includes("按专家 128 行块流水"), "流水页两节标题");
@@ -30,6 +31,9 @@ ok(html.includes(".pstage{") && html.includes(".parrow{"), "流水页样式");
 ok(html.includes("wave_7_AIC_BW_DW2_EARLY_E1") && html.includes("AIV_BW_DP_REDUCE_SEND"), "事件命名对照");
 ok(html.includes("甘特图：导入 timer CSV"), "甘特图区块");
 ok(html.includes("流水示意") && html.includes("function buildFwdSchematic"), "流水示意区块");
+ok(html.includes("const ROADMAP = [") && html.includes("P0") && html.includes("e18a161"), "路线图数据");
+ok(html.includes("🗺 路线图") && html.includes(".rmphase{"), "路线图为首页 + 样式");
+ok(html.includes("仅列已完成项") && html.includes("201 个提交"), "路线图来源标注");
 ok(html.includes("SCHED_MEAS") && html.includes("波周期 228") && html.includes("不是 2×"), "示意以实测为据");
 ok(html.includes("dW1 ≈ 1434") && html.includes("INIT_ROUTING ≈ 90"), "反向尾部/固定开销实测标注");
 ok(html.includes("function parseTimerCsv") && html.includes("_start_cycle"), "CSV 解析器");
@@ -70,6 +74,7 @@ function makeEl(tag, value) {
     setAttribute(k, v) { this["@" + k] = String(v); },
     getAttribute() { return null; },
     appendChild(c) { this.children.push(c); return c; },
+    querySelectorAll() { return []; }, querySelector() { return null; },
     addEventListener() {}, removeEventListener() {}, click() {}, focus() {},
     getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }; },
     get textContent() { return this._text; }, set textContent(v) { this._text = String(v); this.children = []; },
@@ -112,6 +117,9 @@ global.addEventListener = () => {};
 
 const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n") +
   "\n;globalThis.__smoke = (function(){" +
+  " const roadShown = document.getElementById('tabRoad').style.display === '';" +
+  " const roadHtml = document.getElementById('roadmapHost').innerHTML;" +
+  " const roadSum = document.getElementById('roadmapSummary').innerHTML;" +
   " setTab('mem');" +
   " const kpis = document.getElementById('memKpis').innerHTML;" +
   " const m1n = document.getElementById('m1').children.length;" +
@@ -156,7 +164,7 @@ const code2 = code.replace("return { kpis, m1n, m3n, tbl, kpisU, m1nU, m4n, mfuT
   " const bwdSave = document.getElementById('mfuCoefNote').textContent;" +
   " document.querySelector('#segMfuSave .active').dataset.v = 'recompute'; renderMfu();" +
   " const bwdRec = document.getElementById('mfuCoefNote').textContent;" +
-  " return { kpis, m1n, m3n, tbl, kpisU, m1nU, m4n, mfuTabShown, mfuK, mfu, mfu2, mfuF, mfuR, layerSave, bwdSave, bwdRec, pipeTabShown, fwdTbl, bwdTbl, traceTbl, fwdNote1, ganttSvg, ganttMetaTxt, ganttLeg, schedSvg, schedLeg, schedBwd };");
+  " return { kpis, m1n, m3n, tbl, kpisU, m1nU, m4n, mfuTabShown, mfuK, mfu, mfu2, mfuF, mfuR, layerSave, bwdSave, bwdRec, pipeTabShown, fwdTbl, bwdTbl, traceTbl, fwdNote1, ganttSvg, ganttMetaTxt, ganttLeg, schedSvg, schedLeg, schedBwd, roadShown, roadHtml, roadSum };");
 let P = null, runErr = null;
 try { P = new Function(code2)() || globalThis.__smoke; } catch (e) { runErr = e; }
 
@@ -164,6 +172,9 @@ if (runErr) { checks++; fails++;
   console.error("FAIL: 页面脚本运行中断 — " + runErr.message);
   if (runErr.stack) console.error(runErr.stack.split("\n").slice(1, 4).join("\n")); }
 else {
+  ok(P.roadShown === true, "运行时：默认落路线图页");
+  ok((P.roadHtml || "").includes("破土") && (P.roadHtml || "").includes("P4"), "运行时：路线图 5 个阶段渲染");
+  ok((P.roadSum || "").includes("个里程碑"), "运行时：路线图统计行");
   ok((P.kpis || "").includes("前向显存峰值 / rank"), "运行时：normal 分支 KPI 渲染");
   ok(P.m1n === 1, "运行时：M1 SVG 渲染 (" + P.m1n + ")");
   ok(P.m3n === 1, "运行时：M3 SVG 渲染 (" + P.m3n + ")");
@@ -194,6 +205,8 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
+
 
 
 

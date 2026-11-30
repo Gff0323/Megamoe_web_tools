@@ -22,6 +22,13 @@
   PeerPayloadLayout）；UDMA 后端只在 `codex/deepep-udma-backend` 分支，`main` 用 URMA peermem，未建模。
 - 数值基线：smoke 78 项 + verify 666 项。
 
+## 路线图数据纪律
+
+- `ROADMAP` 常量只允许放**可从 git 验证**的已完成里程碑：日期、标题、短 hash 必须能在
+  `ascend_deepep_hkq@origin/train`（旧仓，kernels/mega_moe*）或 `DeepEP@main` 里查到。
+- 不要写入未合入的计划项；要加"计划中"必须有负责人给的清单，并在页面上标注来源。
+- 更新时同步 `ROADMAP_SOURCE` 里的提交数与日期区间。
+
 ## 交付纪律（每次修改必守）
 
 1. `node smoke.cjs` —— 静态守卫 + 运行时渲染守卫（桩 DOM 真跑渲染）。
@@ -40,4 +47,5 @@
 
 - 页面含内部布局细节（saved-state 偏移、SHMEM 头、backward workspace 公式）。
   仓库转公开前必须经负责人确认；凭据、内网地址、主机名不入 Git、不入聊天记录。
+
 
