@@ -73,8 +73,7 @@ N = 4 × max(三条腿 流量÷带宽)          # 每层 4 趟（fwd/bwd × disp
   - **保存 BF16**：前向 epilogue 写入 saved 追加区 2·A512(2·R·F)，反向直接读（≈12RFK）
   - **保存 MXFP8**：FP8 + 每 32 元素 scale；swiglu_limit 有限时另存三位裁剪平面（layout v2）
   - auto 规则：无裁剪→MXFP8、有裁剪→BF16
-- **配置**：M / K / N（=2F）/ topK / EP / EPR / R（maxRecvTokens，含均衡·M·T、
-  M·EP·min(EPR,T)、最坏 M·EP·T 预设）/ HBM 容量；可从 Roofline 页一键同步 M/K/topK
+- **配置**：M / K / N（=2F）/ topK / EP / EPR / R（maxRecvTokens：均衡 M·T / 默认上限 M·EP·min(T,E) 两档预设）/ HBM 容量；可从 Roofline 页一键同步 M/K/topK
 - **KPI**：前向显存峰值 / 反向显存峰值（HBM 利用率）、
   **SHMEM 额度（= local_mem_size，Align2MiB(需要量)）**、
   前向保存→反向使用（saved 激活，含 packed X / gate/up / 元数据分解）；
@@ -167,6 +166,7 @@ UDMA 后端仅在 `codex/deepep-udma-backend` 分支，`main` 已改走 URMA pee
 > 本目录位于独立 worktree `C:\MegaMoe\roofline_web`（分支 `roofline-web-tool`），
 > 与其他 worktree 隔离，避免被 `git clean` / 分支清理误删。日常起服务：
 > `python -m http.server 8791 --directory C:\MegaMoe\roofline_web\test\bigop_fused\roofline_web`
+
 
 
 

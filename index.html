@@ -645,15 +645,14 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
         <span class="cfglab">maxRecvTokens 预设</span>
         <span class="mchips">
           <button data-rr="mt" title="均衡路由：每 rank 平均接收 M·T 行（发多少收多少），Align128。对应测试 balanced 模式（默认）">均衡 M·T</button>
-          <button data-rr="mepmin" title="随机/不均衡路由的无丢行上限：一个 token 的 T 个选择最多 min(EPR,T) 个落在同一 rank。对应测试 random/imbalanced 模式">不均衡上限</button>
-          <button data-rr="mept" title="不考虑 topK 去重的理论极限，一般用不到">理论上限</button>
+        <button data-rr="mepmin" title="文档默认上限：num_max_tokens_per_rank × EP × min(topK, EPR)。每个 token 的 topK 专家互不重复，最多 min(topK, EPR) 行落到同一 rank">默认上限 M·EP·min(T,E)</button>
         </span>
         <span class="mchips"><button id="mm-sync" title="把 Roofline 页当前的 M/K/topK 抄过来，F 取其 F 列表最大值">⇩ 同步 Roofline 页</button></span>
         <span class="badge ok" id="mm-anchor">模型自检…</span>
       </div>
       <div class="mnote">maxRecvTokens = 接收容量（公式/形状里简写 R）：每 rank 按"最多接收多少行"预留 [R,K]/[R,F] 等缓冲，
         直接决定 saved / transient / backward 三块的大小。点预设按路由假设自动填入——
-        均衡 = Align128(M·T)；不均衡上限 = M·EP·min(EPR,T)；理论极限 = M·EP·T。
+        均衡 = Align128(M·T)；默认上限 = M·EP·min(EPR,T)（文档给推理/训练的默认口径）。
         右侧徽章 = 页面模型与仓库权威公式对 8 个已知数对账（悬停看明细）。</div>
     </div>
     <div class="errbox" id="memErr"></div>
@@ -2429,7 +2428,7 @@ document.querySelectorAll('.mchips button[data-rr]').forEach(b =>
     if (b.dataset.rr === 'mt') v = Math.floor(c.m) * Math.floor(c.topk);
     else if (b.dataset.rr === 'mepmin')
       v = Math.floor(c.m) * Math.floor(c.ep) * Math.min(Math.floor(c.epr || 1), Math.floor(c.topk));
-    else v = Math.floor(c.m) * Math.floor(c.ep || 1) * Math.floor(c.topk);
+    else return;   // 只保留两档：均衡 / 文档默认上限
     $('#mm-r').value = v;
     renderMemory();
   }));
