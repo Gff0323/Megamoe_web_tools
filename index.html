@@ -1572,7 +1572,6 @@ const LIFE = {
   bwd: ['反向临时', 'lt-bwd'], shmem: ['SHMEM 常驻', 'lt-shmem'],
   w: ['权重常驻', 'lt-w'], io: ['输入/输出', 'lt-io'],
 };
-const VAR_NAME = { normal: '普通 BF16', mgroup: 'MGroup', udma: 'UDMA' };
 function humanBytes(b){
   if (b === null || b === undefined || !isFinite(b)) return '–';
   const u = [[1024**4,'TiB'],[1024**3,'GiB'],[1024**2,'MiB'],[1024,'KiB'],[1,'B']];
