@@ -70,6 +70,23 @@ main{flex:1;min-width:0}
 .pnote{padding:0 14px 12px;font-size:11.5px;color:var(--muted);line-height:1.75}
 .pnote code{background:#f1f6f9;border-radius:3px;padding:1px 4px;font-size:11px}
 .tabsep{font-size:10.5px;color:#a8bac7;align-self:center;padding:0 6px 0 10px;letter-spacing:1px}
+.tab-tool{display:none}
+.tab-tool.active{display:inline-block}
+.introgrid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px;padding:12px 15px 15px}
+.introtext p{margin:0 0 9px;font-size:13px;line-height:1.85;color:#435b6f}
+.introtext p.dim{color:#8ba0b0;font-size:12px;margin-bottom:0}
+.introspec{border-left:2px solid #e4edf2;padding-left:14px}
+.specrow{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;border-bottom:1px dashed #eef4f8}
+.specrow:last-child{border-bottom:0}
+.specrow span{color:#8ba0b0}
+.specrow b{color:#435b6f;font-weight:600;text-align:right}
+.toolgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.toolcard{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:8px;
+  padding:14px 16px;cursor:pointer;display:flex;flex-direction:column;gap:7px;font-family:inherit}
+.toolcard:hover{border-color:#7eabb9;background:#f7fbfc}
+.toolcard b{font-size:14px;color:var(--txt)}
+.toolcard span{font-size:12px;color:#61768a;line-height:1.7}
+@media (max-width:900px){.introgrid{grid-template-columns:1fr}.introspec{border-left:0;padding-left:0;border-top:1px solid #e4edf2;padding-top:10px}}
 .rmfilter{display:flex;flex-wrap:wrap;gap:6px;padding:0 13px 12px}
 .rmfilter .chip{border:1px solid #c9d7e2;background:#fff;border-radius:14px;padding:3px 11px;font-size:11.5px;cursor:pointer;color:#496579}
 .rmfilter .chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -295,20 +312,51 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
 
 <main>
   <div class="tabbar" id="tabbar">
-    <button data-tab="road" class="active">🗺 路线图 · MegaMoe 演进</button>
-    <span class="tabsep">工具</span>
-    <button data-tab="mem">🧠 显存分析</button>
-    <button data-tab="pipe">🔀 流水</button>
-    <button data-tab="mfu">📐 实测 MFU</button>
-    <button data-tab="roof">⏱ 理论 Roofline</button>
+    <button data-tab="home" class="active">🏠 首页</button>
+    <button data-tab="tools">🧰 工具</button>
+    <button data-tab="mem" class="tab-tool">🧠 显存分析</button>
+    <button data-tab="pipe" class="tab-tool">🔀 流水</button>
+    <button data-tab="mfu" class="tab-tool">📐 实测 MFU</button>
+    <button data-tab="roof" class="tab-tool">⏱ 理论 Roofline</button>
   </div>
-  <div id="tabRoad" style="display:none">
+
+  <div id="tabHome" style="display:none">
+    <div class="card" id="introCard">
+      <div class="tblbar"><div class="card-t">MegaMoe 是什么</div></div>
+      <div class="introgrid">
+        <div class="introtext">
+          <p>把 MoE 的专家路由、两次分组矩阵乘、SwiGLU 与结果归并<b>融合进一个 kernel</b>，并让跨卡通信（dispatch / combine）与专家计算重叠，用于 Ascend950 上的 BF16 训练。</p>
+          <p>收益来自两处：<b>算子融合</b>（少落 HBM、少一轮 CPU 往返）与<b>通信计算重叠</b>（一波数据在传、另一波在算）。反向靠持久保存 gate/up 避免重算 GMM1。</p>
+          <p class="dim">下面四个工具是配套的理论分析器：显存账本、流水排布、实测 MFU、Roofline 上限。</p>
+        </div>
+        <div class="introspec">
+          <div class="specrow"><span>并行度</span><b>EP 2 ~ 1024</b></div>
+          <div class="specrow"><span>本地专家</span><b>1 ~ 32 / 卡（总数 E ≤ 2048）</b></div>
+          <div class="specrow"><span>batch</span><b>B = 1 ~ 16384</b></div>
+          <div class="specrow"><span>topK</span><b>1 ~ min(32, E)</b></div>
+          <div class="specrow"><span>维度</span><b>H、I 均为 256 的倍数</b></div>
+          <div class="specrow"><span>gate/up 保存</span><b>bf16（默认）/ mxfp8 / none 重算</b></div>
+          <div class="specrow"><span>通信后端</span><b>MTE（默认）/ UDMA</b></div>
+          <div class="specrow"><span>可观测</span><b>DEEPEP_MEGAMOE_TIMER 核内打点</b></div>
+        </div>
+      </div>
+    </div>
+    <div class="sec-h">路线图<span class="sec-sub">按阶段列已完成里程碑，全部取自真实 git 历史</span></div>
     <div class="card">
-      <div class="tblbar"><div class="card-t">MegaMoe 演进路线</div></div>
-      <div class="mnote" id="roadmapSummary" style="padding:0 13px 10px"></div>
+      <div class="mnote" id="roadmapSummary" style="padding:10px 13px 4px"></div>
       <div class="rmfilter" id="roadmapFilter"></div>
     </div>
     <div id="roadmapHost"></div>
+  </div>
+
+  <div id="tabTools" style="display:none">
+    <div class="sec-h">工具<span class="sec-sub">四个理论分析器，都不依赖 NPU</span></div>
+    <div class="toolgrid">
+      <button class="toolcard" data-open="mem"><b>🧠 显存分析</b><span>MegaMoe BF16 前向/反向的 HBM 账本：saved / dispatch 输出 / transient / backward / SHMEM / 权重，逐字段对齐 kernel 布局。</span></button>
+      <button class="toolcard" data-open="pipe"><b>🔀 流水</b><span>前向 Wave 五阶段与反向 128 行块就绪链；含示意甘特、事件命名对照，可导入 timer CSV 画真实时间线。</span></button>
+      <button class="toolcard" data-open="mfu"><b>📐 实测 MFU</b><span>输入 bench 耗时算 achieved TFLOPS / MFU%；含计算地板、融合上限与 baseline 加速比。</span></button>
+      <button class="toolcard" data-open="roof"><b>⏱ 理论 Roofline</b><span>GEMM 计算与通信竞速：EP 扫描下的耗时地板、融合加速上限与瓶颈腿分解。</span></button>
+    </div>
   </div>
 
   <div id="tabRoofline">
@@ -2300,6 +2348,8 @@ document.getElementById('ganttFile').addEventListener('change', ev => {
   fr.readAsText(file);
 });
 document.getElementById('ganttDemo').addEventListener('click', () => loadGanttCsv(ganttDemoCsv(), '示例数据'));
+document.querySelectorAll('.toolcard').forEach(b =>
+  b.addEventListener('click', () => setTab(b.dataset.open)));
 document.querySelectorAll('#segSched button').forEach(b =>
   b.addEventListener('click', () => {
     document.querySelectorAll('#segSched button').forEach(x => x.classList.remove('active'));
@@ -2391,15 +2441,17 @@ $('#btn-link').addEventListener('click', () => copyText(location.href));
 // ---------- Tab 切换 ----------
 function setTab(t){
   document.body.classList.toggle('mem', t === 'mem');
-  document.body.classList.toggle('noside', t === 'road' || t === 'pipe' || t === 'mem');
+  document.body.classList.toggle('noside', t !== 'roof' && t !== 'mfu');
   $('#tabRoofline').style.display = t === 'roof' ? '' : 'none';
   $('#tabMemory').style.display = t === 'mem' ? '' : 'none';
   $('#tabMfu').style.display = t === 'mfu' ? '' : 'none';
   $('#tabPipe').style.display = t === 'pipe' ? '' : 'none';
-  $('#tabRoad').style.display = t === 'road' ? '' : 'none';
+  $('#tabHome').style.display = t === 'home' ? '' : 'none';
+  $('#tabTools').style.display = t === 'tools' ? '' : 'none';
   document.querySelectorAll('#tabbar button').forEach(b =>
     b.classList.toggle('active', b.dataset.tab === t));
-  if (t === 'road') renderRoadmap();
+  if (t === 'home') renderRoadmap();
+  else if (t === 'tools') { /* 静态卡片，无需渲染 */ }
   else if (t === 'mem') renderMemory();
   else if (t === 'mfu') renderMfu();
   else if (t === 'pipe') renderPipe();
@@ -2475,13 +2527,15 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
     if (!hadHash) applyCfgToInputs(PRESETS.roofline);
     render();
     renderMemory();
-    setTab(hadHash ? 'roof' : 'road');   // 默认页 = 路线图（分享链接仍按原页）
+    setTab(hadHash ? 'roof' : 'home');   // 默认页 = 路线图（分享链接仍按原页）
   }
   initAnchorBadge();
 })();
 </script>
 </body>
 </html>
+
+
 
 
 

@@ -23,7 +23,7 @@ for (const id of ["tabRoofline", "tabMemory", "tabMfu", "memKpis", "memTbl", "me
   "tabPipe", "pipeFwdTbl", "pipeBwdTbl", "pipeTraceTbl", "segFwdSched", "segBwdSave",
   "ganttCard", "ganttFile", "ganttDemo", "ganttHost", "ganttEmpty", "ganttLegend", "ganttMeta",
   "pipeSchematic", "schedHost", "schedLegend", "schedCaption", "segSched", "segWaves",
-  "tabRoad", "roadmapHost", "roadmapSummary", "roadmapFilter"])
+  "tabHome", "tabTools", "roadmapHost", "roadmapSummary", "roadmapFilter"])
   ok(html.includes(`id="${id}"`), `容器 id=${id}`);
 ok(html.includes("实测 MFU"), "MFU 卡片标题");
 ok(html.includes("Wave 循环，五阶段") && html.includes("按专家 128 行块流水"), "流水页两节标题");
@@ -32,10 +32,13 @@ ok(html.includes("wave_7_AIC_BW_DW2_EARLY_E1") && html.includes("AIV_BW_DP_REDUC
 ok(html.includes("甘特图：导入 timer CSV"), "甘特图区块");
 ok(html.includes("流水示意") && html.includes("function buildFwdSchematic"), "流水示意区块");
 ok(html.includes("const ROADMAP = [") && html.includes("P0") && html.includes("e18a161"), "路线图数据");
-ok(html.includes("🗺 路线图") && html.includes(".rmphase{"), "路线图为首页 + 样式");
+ok(html.includes("🏠 首页") && html.includes(".rmphase{") && html.includes(".toolcard{"), "首页=介绍+路线图 + 工具页");
+ok(html.includes("MegaMoe 是什么") && html.includes("introspec"), "首页介绍块");
+ok(html.includes("data-open=\"roof\"") && html.includes("toolgrid"), "工具页卡片");
 ok(html.includes("body.noside .layout > aside.cfg"), "路线图/流水页隐藏 Roofline 侧栏");
 ok(html.includes("演进路线 · 显存账本 · 流水排布 · 算力利用率"), "页头副标题覆盖全部页面");
 ok(html.includes("仅列已完成项") && html.includes("201 个提交"), "路线图来源标注");
+ok(html.includes(".tab-tool{display:none}"), "工具按钮默认隐藏");
 ok(html.includes("SCHED_MEAS") && html.includes("波周期 228") && html.includes("不是 2×"), "示意以实测为据");
 ok(html.includes("dW1 ≈ 1434") && html.includes("INIT_ROUTING ≈ 90"), "反向尾部/固定开销实测标注");
 ok(html.includes("function parseTimerCsv") && html.includes("_start_cycle"), "CSV 解析器");
@@ -119,12 +122,12 @@ global.addEventListener = () => {};
 
 const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n") +
   "\n;globalThis.__smoke = (function(){" +
-  " const roadShown = document.getElementById('tabRoad').style.display === '';" +
+  " const roadShown = document.getElementById('tabHome').style.display === '';" +
   " const roadHtml = document.getElementById('roadmapHost').innerHTML;" +
   " const roadSum = document.getElementById('roadmapSummary').innerHTML;" +
   " const sideHiddenOnRoad = document.body.classList.contains('noside');" +
   " setTab('roof'); const sideShownOnRoof = !document.body.classList.contains('noside');" +
-  " setTab('road');" +
+  " setTab('home');" +
   " setTab('mem');" +
   " const kpis = document.getElementById('memKpis').innerHTML;" +
   " const m1n = document.getElementById('m1').children.length;" +
@@ -211,6 +214,7 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
 
 
 
