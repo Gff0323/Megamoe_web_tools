@@ -23,7 +23,7 @@ for (const id of ["tabRoofline", "tabMemory", "tabMfu", "memKpis", "memTbl", "me
   "tabPipe", "pipeFwdTbl", "pipeBwdTbl", "pipeTraceTbl", "segFwdSched", "segBwdSave",
   "ganttCard", "ganttFile", "ganttDemo", "ganttHost", "ganttEmpty", "ganttLegend", "ganttMeta",
   "pipeSchematic", "schedHost", "schedLegend", "schedCaption", "segSched", "segWaves",
-  "tabHome", "tabTools", "roadmapHost", "roadmapSummary", "roadmapFilter"])
+  "tabHome", "tabTools", "roadmapHost", "roadmapSummary"])
   ok(html.includes(`id="${id}"`), `容器 id=${id}`);
 ok(html.includes("实测 MFU"), "MFU 卡片标题");
 ok(html.includes("Wave 循环，五阶段") && html.includes("按专家 128 行块流水"), "流水页两节标题");
@@ -31,13 +31,13 @@ ok(html.includes(".pstage{") && html.includes(".parrow{"), "流水页样式");
 ok(html.includes("wave_7_AIC_BW_DW2_EARLY_E1") && html.includes("AIV_BW_DP_REDUCE_SEND"), "事件命名对照");
 ok(html.includes("甘特图：导入 timer CSV"), "甘特图区块");
 ok(html.includes("流水示意") && html.includes("function buildFwdSchematic"), "流水示意区块");
-ok(html.includes("const ROADMAP = [") && html.includes("P0") && html.includes("e18a161"), "路线图数据");
+ok(html.includes("const MILESTONES = [") && html.includes("e57e7330") && html.includes("e18a161"), "关键节点数据");
 ok(html.includes("🏠 首页") && html.includes(".rmphase{") && html.includes(".toolcard{"), "首页=介绍+路线图 + 工具页");
 ok(html.includes("MegaMoe 是什么") && html.includes("introspec"), "首页介绍块");
 ok(html.includes("data-open=\"roof\"") && html.includes("toolgrid"), "工具页卡片");
 ok(html.includes("body.noside .layout > aside.cfg"), "路线图/流水页隐藏 Roofline 侧栏");
 ok(html.includes("演进路线 · 显存账本 · 流水排布 · 算力利用率"), "页头副标题覆盖全部页面");
-ok(html.includes("仅列已完成项") && html.includes("201 个提交"), "路线图来源标注");
+ok(html.includes("两个关键节点") && html.includes(".tl:before"), "时间线样式与说明");
 ok(html.includes(".tab-tool{display:none}"), "工具按钮默认隐藏");
 ok(html.includes("SCHED_MEAS") && html.includes("波周期 228") && html.includes("不是 2×"), "示意以实测为据");
 ok(html.includes("dW1 ≈ 1434") && html.includes("INIT_ROUTING ≈ 90"), "反向尾部/固定开销实测标注");
@@ -182,8 +182,8 @@ if (runErr) { checks++; fails++;
 else {
   ok(P.roadShown === true, "运行时：默认落路线图页");
   ok(P.sideHiddenOnRoad === true && P.sideShownOnRoof === true, "运行时：侧栏仅 roof/mfu 显示");
-  ok((P.roadHtml || "").includes("破土") && (P.roadHtml || "").includes("P4"), "运行时：路线图 5 个阶段渲染");
-  ok((P.roadSum || "").includes("个里程碑"), "运行时：路线图统计行");
+  ok((P.roadHtml || "").includes("训练算子支持") && (P.roadHtml || "").includes("合入 DeepEP main"), "运行时：两个节点渲染");
+  ok((P.roadSum || "").includes("两个关键节点"), "运行时：节点统计行");
   ok((P.kpis || "").includes("前向显存峰值 / rank"), "运行时：normal 分支 KPI 渲染");
   ok(P.m1n === 1, "运行时：M1 SVG 渲染 (" + P.m1n + ")");
   ok(P.m3n === 1, "运行时：M3 SVG 渲染 (" + P.m3n + ")");
@@ -214,6 +214,7 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
 
 
 

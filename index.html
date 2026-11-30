@@ -87,6 +87,15 @@ main{flex:1;min-width:0}
 .toolcard b{font-size:14px;color:var(--txt)}
 .toolcard span{font-size:12px;color:#61768a;line-height:1.7}
 @media (max-width:900px){.introgrid{grid-template-columns:1fr}.introspec{border-left:0;padding-left:0;border-top:1px solid #e4edf2;padding-top:10px}}
+.tl{display:flex;position:relative;padding:22px 18px 14px}
+.tl:before{content:'';position:absolute;left:28px;right:28px;top:29px;height:2px;background:#e4edf2}
+.tlnode{flex:1;position:relative;padding-right:18px}
+.tldot{position:absolute;left:0;top:0;width:11px;height:11px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 3px #e9f4f6}
+.tldate{font-family:var(--mono);font-size:12.5px;color:var(--accent);font-weight:700;margin-left:20px}
+.tltitle{font-size:14.5px;font-weight:650;margin:7px 0 4px 20px}
+.tlnote{font-size:12px;color:#61768a;line-height:1.75;margin-left:20px}
+.tlhash{display:inline-block;font-family:var(--mono);font-size:10.5px;color:#a8bac7;margin:6px 0 0 20px}
 .rmfilter{display:flex;flex-wrap:wrap;gap:6px;padding:0 13px 12px}
 .rmfilter .chip{border:1px solid #c9d7e2;background:#fff;border-radius:14px;padding:3px 11px;font-size:11.5px;cursor:pointer;color:#496579}
 .rmfilter .chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
@@ -341,7 +350,7 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
         </div>
       </div>
     </div>
-    <div class="sec-h">路线图<span class="sec-sub">按阶段列已完成里程碑，全部取自真实 git 历史</span></div>
+    <div class="sec-h">关键节点<span class="sec-sub">训练算子支持 → 合入主干</span></div>
     <div class="card">
       <div class="mnote" id="roadmapSummary" style="padding:10px 13px 4px"></div>
       <div class="rmfilter" id="roadmapFilter"></div>
@@ -2231,108 +2240,28 @@ function renderSchematic(){
 }
 
 // ---------- 路线图数据（全部来自真实 git 历史，不含计划项） ----------
-const ROADMAP = [
-  { id: 'P0', name: '破土：独立构建与可编译', from: '2026-07-28', to: '2026-07-30',
-    summary: 'MegaMoe 从 DeepEP 里拆出独立构建，打通 CANN 9.1 + Ascend950 编译；W8A8 路径先落地并配精度 golden。',
-    items: [
-      { d: '07-28', t: 'MegaMoe 拆成独立构建', h: '3466b21a', tag: '构建' },
-      { d: '07-28', t: '对齐 CANN 9.1 AscendC 前端 / 修 Ascend950 编译', h: 'c07a2c5b', tag: '构建' },
-      { d: '07-28', t: 'W8A8 MegaMoe（沿用 W4A8 host 架构）', h: '86fad17e', tag: '算子' },
-      { d: '07-28', t: 'W8A8 精度 golden 测试', h: 'ac9ab4da', tag: '精度' },
-      { d: '07-30', t: 'GMM2 与 SwiGLU 尾块重叠（第一个重叠优化）', h: '43b63caf', tag: '调度' },
-    ] },
-  { id: 'P1', name: 'BF16 前向成形', from: '2026-08-10', to: '2026-08-29',
-    summary: 'BF16 前向主流水落地；同时开出 UDMA 第二条通信后端，把 dispatch/combine 与 GMM1 做逐专家流水；打点体系上线。',
-    items: [
-      { d: '08-10', t: 'Ascend950 MegaMoe BF16 前向流水', h: '4422c87e', tag: '算子' },
-      { d: '08-13', t: 'MegaMoe BF16 UDMA 算子（第二后端）', h: '7a99a4e0', tag: '通信' },
-      { d: '08-17', t: 'UDMA dispatch 按专家流水', h: '6007ed01', tag: '通信' },
-      { d: '08-18', t: 'UDMA dispatch 与 GMM1 重叠', h: '961e820e', tag: '通信' },
-      { d: '08-19', t: 'BF16 可选 timer 打点（核内时间线）', h: '93a1e48b', tag: '可观测' },
-      { d: '08-27', t: '五输出 + MGroup 支持', h: 'e82cc2bb', tag: '算子' },
-      { d: '08-29', t: '路由权重前置到 GMM2 之前', h: '205cb1c9', tag: '数值' },
-      { d: '08-29', t: 'MGroup wave 调度优化', h: 'c5ecc226', tag: '调度' },
-    ] },
-  { id: 'P2', name: '反向与持久保存态', from: '2026-09-04', to: '2026-09-22',
-    summary: '从"只前向"变成"可训练"：gate/up 持久保存 + 反向适配；MXFP8 压缩与裁剪掩码；把 dispatch 输出从 saved 里拆出来；EP 扩到 1024 rank。',
-    items: [
-      { d: '09-04', t: 'swiglu_limit 裁剪贯通 tiling/前向/反向 epilogue', h: '4c688bc0', tag: '数值' },
-      { d: '09-10', t: '前向持久保存 gate/up，反向扩到 EP512', h: 'd2977cf9', tag: '显存' },
-      { d: '09-10', t: 'MXFP8 压缩保存（无裁剪时）', h: '5cceac42', tag: '显存' },
-      { d: '09-10', t: '保存模式运行时可选（BF16 为默认）', h: 'f1638db0', tag: '显存' },
-      { d: '09-10', t: 'MXFP8 同时保存裁剪掩码', h: '169ceffd', tag: '显存' },
-      { d: '09-10', t: '反向适配持久保存态', h: 'cda5e775', tag: '反向' },
-      { d: '09-12', t: '反向消费已保存的 GMM1 结果', h: 'e57e7330', tag: '反向' },
-      { d: '09-17', t: 'dispatch 输出从 saved state 中拆出', h: 'd4e35f67', tag: '显存' },
-      { d: '09-18', t: '支持 1024 rank 专家布局', h: '03f49a92', tag: '规模' },
-      { d: '09-22', t: '削减 workspace 与同步开销', h: '3b8160f1', tag: '性能' },
-    ] },
-  { id: 'P3', name: '调度细化与数值收敛', from: '2026-10-13', to: '2026-10-27',
-    summary: '反向引入按专家就绪、提前 dW2、dX 复用 dO；前向 M192 分块与 ready 粒度调整；SwiGLU 前反向 FP32 数值语义对齐。',
-    items: [
-      { d: '10-13', t: '前向 M192 分块 + Ready384 + 保存适配', h: '641c1e4b', tag: '调度' },
-      { d: '10-13', t: '按专家就绪的反向：提前 dW2、dX 复用 dO', h: '6421372c', tag: '反向' },
-      { d: '10-13', t: 'GMM2 梯度 GM 交接复用 Hp 空间', h: '68c91d6e', tag: '显存' },
-      { d: '10-20', t: '前向自动单 AIV SwiGLU 解耦', h: '6d9409d5', tag: '调度' },
-      { d: '10-24', t: 'SwiGLU 路由与反向 dispatch 调度优化', h: '014e1542', tag: '调度' },
-      { d: '10-26', t: '前反向 dispatch 细分调度 + 静态元数据', h: '20f79db0', tag: '调度' },
-      { d: '10-27', t: 'SwiGLU 前反向 FP32 中间量与梯度语义对齐', h: 'e59c09bc', tag: '数值' },
-    ] },
-  { id: 'P4', name: '归一与迁仓', from: '2026-11-03', to: '2026-11-23',
-    summary: 'UDMA 成为可选后端（默认仍 MTE）；TopK 权重支持 FP32；算子整体迁入 DeepEP 新仓，随后在 main 上继续调 EP8~128 调度与 Clos/SHMEM 超时。',
-    items: [
-      { d: '11-03', t: 'UDMA 通信后端可选（默认 MTE）', h: '62cf921a', tag: '通信' },
-      { d: '11-12', t: 'TopK 权重支持 FP32，W8A8 路由细化', h: '82d629bb', tag: '数值' },
-      { d: '11-16', t: 'EP16/EP32：SIMT 权重走 8KiB 行', h: 'ec618f5', tag: '调度' },
-      { d: '11-18', t: 'Clos kernel / Notify host 超时可配', h: '2135d55', tag: '稳定' },
-      { d: '11-20', t: 'SHMEM 动态 SDK 与模块加载', h: '81ea53f', tag: '构建' },
-      { d: '11-23', t: '算子整体迁入 DeepEP main（推理+训练）', h: 'e18a161', tag: '里程碑' },
-    ] },
+const MILESTONES = [
+  { d: '2026-09-12', t: 'MegaMoe BF16 训练算子支持',
+    note: '前向融合 + 反向 + gate/up 持久保存态，训练链路打通（EP512 也在同一阶段扩上）', h: 'e57e7330' },
+  { d: '2026-11-23', t: '合入 DeepEP main',
+    note: '推理与训练一并迁入主干，成为后续开发基线', h: 'e18a161' },
 ];
-
-const ROADMAP_TAGS = ['里程碑', '算子', '通信', '调度', '反向', '显存', '数值', '精度', '性能', '规模', '可观测', '构建', '稳定'];
-const ROADMAP_SOURCE =
-  '来源：旧仓 ascend_deepep_hkq@origin/train（触及 kernels/mega_moe* 的 201 个提交，2026-07-28 → 11-12）'
-  + ' + 新仓 DeepEP@main（2026-10-09 起 110 个提交，算子于 11-23 整仓迁入）。仅列已完成项，计划项待补。';
 
 function renderRoadmap(){
   const host = document.getElementById('roadmapHost');
   const sum = document.getElementById('roadmapSummary');
-  const filt = document.getElementById('roadmapFilter');
   if (!host) return;
-  const onChip = document.querySelector('#roadmapFilter .chip.on');
-  const activeTag = onChip && onChip.dataset ? onChip.dataset.v : '';
-  const totalItems = ROADMAP.reduce((n, p) => n + p.items.length, 0);
-
   if (sum){
-    const tagCount = {};
-    for (const p of ROADMAP) for (const it of p.items) tagCount[it.tag] = (tagCount[it.tag] || 0) + 1;
-    const top = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v).join(' · ');
-    sum.innerHTML = '<b>' + ROADMAP[0].from + '</b> → <b>' + ROADMAP[ROADMAP.length - 1].to + '</b>'
-      + ' · ' + ROADMAP.length + ' 个阶段 · ' + totalItems + ' 个里程碑'
-      + '<br><span style="color:#8ba0b0">主题分布：' + top + '</span>';
+    sum.innerHTML = '<b>' + MILESTONES[0].d + '</b> → <b>' + MILESTONES[MILESTONES.length - 1].d + '</b>'
+      + ' · 两个关键节点（其余演进细节见仓库 git 历史）';
   }
-  if (filt && !filt.dataset.built){
-    filt.innerHTML = '<button class="chip on" data-v="">全部</button>'
-      + ROADMAP_TAGS.map(t => '<button class="chip" data-v="' + t + '">' + t + '</button>').join('');
-    filt.dataset.built = '1';
-    filt.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => {
-      filt.querySelectorAll('.chip').forEach(x => x.classList.remove('on'));
-      b.classList.add('on');
-      renderRoadmap();
-    }));
-  }
-  host.innerHTML = ROADMAP.map(p => {
-    const items = p.items.filter(it => !activeTag || it.tag === activeTag);
-    if (!items.length) return '';
-    return '<div class="rmphase"><div class="rmhead"><span class="rmid">' + p.id + '</span><b>' + p.name + '</b>'
-      + '<span class="rmdate">' + p.from + ' → ' + p.to + '</span></div>'
-      + '<div class="rmsum">' + p.summary + '</div><div class="rmitems">'
-      + items.map(it => '<div class="rmitem"><span class="rmd">' + it.d + '</span>'
-        + '<span class="rmtag">' + it.tag + '</span>'
-        + '<span class="rmt">' + it.t + '</span><code class="rmh">' + it.h + '</code></div>').join('')
-      + '</div></div>';
-  }).join('') + '<div class="pnote" style="padding:10px 2px">' + ROADMAP_SOURCE + '</div>';
+  host.innerHTML = '<div class="card"><div class="tl">'
+    + MILESTONES.map(m => '<div class="tlnode"><span class="tldot"></span>'
+        + '<div class="tldate">' + m.d + '</div>'
+        + '<div class="tltitle">' + m.t + '</div>'
+        + '<div class="tlnote">' + m.note + '</div>'
+        + '<code class="tlhash">' + m.h + '</code></div>').join('')
+    + '</div></div>';
 }
 // ---------- 事件绑定 / 启动 ----------
 document.getElementById('cfgForm').addEventListener('input', () => {
@@ -2534,6 +2463,7 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
 </script>
 </body>
 </html>
+
 
 
 
