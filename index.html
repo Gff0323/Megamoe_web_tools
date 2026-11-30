@@ -21,11 +21,22 @@ body{font-family:"Segoe UI","Microsoft YaHei",system-ui,-apple-system,sans-serif
 header{padding:18px 24px 14px;border-bottom:1px solid var(--line);background:#fff}
 h1{margin:0;font-size:22px;letter-spacing:-.6px;font-weight:700}
 .sub{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.7}
-.layout{display:flex;gap:18px;padding:18px 22px;align-items:flex-start}
+.layout{display:block;padding:18px 22px}
 aside.cfg{width:300px;flex:0 0 auto;position:sticky;top:14px}
 main{flex:1;min-width:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;
   box-shadow:0 1px 2px rgba(22,48,71,.05)}
+/* Roofline 配置改到页面内（不再占左侧栏） */
+.cfg.incfg{width:auto;position:static;margin-bottom:14px;padding:0}
+.cfgt{display:flex;align-items:baseline;gap:10px;padding:11px 15px;border-bottom:1px solid var(--line);
+  font-size:13px;font-weight:650}
+.cfgt span{font-size:11.5px;font-weight:400;color:#8ba0b0}
+.cfgbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 22px;padding:6px 15px 12px;align-items:start}
+.cfgbody h3{grid-column:1/-1;margin:10px 0 6px}
+.cfgbody .row{margin:5px 0}
+.cfgbody .hint{margin:1px 0 4px 104px}
+.cfgbody .seg{grid-column:1/-1;max-width:420px}
+.cfgbody .chips,.cfgbody .presets{grid-column:1/-1}
 /* ---------- config panel ---------- */
 .cfg{padding:14px 16px}
 .cfg h3{margin:14px 0 8px;font-size:12px;color:var(--accent);font-weight:700;
@@ -170,7 +181,7 @@ main{flex:1;min-width:0}
   padding:10px 16px 12px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;color:var(--muted);
   box-shadow:inset 0 -3px transparent}
 .tabbar button.active{color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
-body.mem .layout > aside.cfg,body.noside .layout > aside.cfg{display:none}
+
 /* ---------- 显存页 ---------- */
 .errbox{display:none;margin-bottom:14px;background:#fef2f2;border:1px solid #fecaca;
   color:#b91c1c;border-radius:8px;padding:9px 13px;font-size:13px}
@@ -280,47 +291,6 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
 <div id="err"></div>
 <div class="layout">
 
-<aside class="card cfg" id="cfgForm">
-  <h3>模型 Shape</h3>
-  <div class="row"><label>M（tokens/rank）</label><input type="number" id="in-m" min="1" step="64" value="4096"></div>
-  <div class="row"><label>K（hidden）</label><input type="number" id="in-k" min="1" step="64" value="7168"></div>
-  <div class="row"><label>topK</label><input type="number" id="in-topk" min="1" step="1" value="8"></div>
-  <div class="row"><label>F 列表</label><input type="text" id="in-f" value="3072,4096,8192"></div>
-  <div class="hint">FFN 中间维，逗号分隔，每档一条曲线</div>
-
-  <h3>计算量与算力</h3>
-  <div class="seg" id="segMode">
-    <button data-v="layer" class="active" title="fwd 6 RFK + bwd 16 RFK">整层 fwd+bwd · 22RFK</button>
-    <button data-v="bwd" title="bwd 重计算口径">仅反向 · 16RFK</button>
-  </div>
-  <div class="row"><label>cube TFLOPS</label><input type="number" id="in-cube" min="0.1" step="0.1" value="410.4"></div>
-  <div class="hint">GEMM 有效吞吐（432 峰值×0.95=410.4），按实测 roofline 校准</div>
-
-  <h3>互连带宽（单向 GB/s）</h3>
-  <div class="row"><label>HCCS 节点内</label><input type="number" id="in-hccs" min="0.1" step="0.1" value="247.8"></div>
-  <div class="row"><label>柜内节点间</label><input type="number" id="in-rack" min="0.1" step="0.1" value="141.6"></div>
-  <div class="row"><label>跨柜</label><input type="number" id="in-cage" min="0.1" step="0.1" value="141.6"></div>
-
-  <h3>拓扑</h3>
-  <div class="row"><label>R_node 卡/节点</label><input type="number" id="in-rn" min="1" step="1" value="8"></div>
-  <div class="row"><label>R_rack 节点/柜</label><input type="number" id="in-rr" min="1" step="1" value="8"></div>
-
-  <h3>EP 扫描点</h3>
-  <div class="row"><label>EP 列表</label><input type="text" id="in-eps" value="8,16,32,64,128,256,512,1024"></div>
-  <div class="hint">逗号分隔；须为 R_node 整数倍，否则该点跳过</div>
-  <div class="chips">
-    <button data-eps="8,16,32,64,128,256,512,1024">8→1024</button>
-    <button data-eps="8,16,32,64,128,256,320">8→320</button>
-    <button data-eps="8,16,32,64">≤1 柜</button>
-  </div>
-
-  <h3>预设</h3>
-  <div class="presets">
-    <button id="pre-roofline">roofline_probe 默认</button>
-    <button id="pre-epprobe">ep_probe 默认</button>
-  </div>
-</aside>
-
 <main>
   <div class="tabbar" id="tabbar">
     <button data-tab="home" class="active">🏠 首页</button>
@@ -371,6 +341,49 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
   </div>
 
   <div id="tabRoofline">
+  <div class="card cfg incfg" id="cfgForm">
+    <div class="cfgt">模型与物理参数<span>改这里，下面图表与数据表即时更新</span></div>
+    <div class="cfgbody">
+  <h3>模型 Shape</h3>
+  <div class="row"><label>M（tokens/rank）</label><input type="number" id="in-m" min="1" step="64" value="4096"></div>
+  <div class="row"><label>K（hidden）</label><input type="number" id="in-k" min="1" step="64" value="7168"></div>
+  <div class="row"><label>topK</label><input type="number" id="in-topk" min="1" step="1" value="8"></div>
+  <div class="row"><label>F 列表</label><input type="text" id="in-f" value="3072,4096,8192"></div>
+  <div class="hint">FFN 中间维，逗号分隔，每档一条曲线</div>
+
+  <h3>计算量与算力</h3>
+  <div class="seg" id="segMode">
+    <button data-v="layer" class="active" title="fwd 6 RFK + bwd 16 RFK">整层 fwd+bwd · 22RFK</button>
+    <button data-v="bwd" title="bwd 重计算口径">仅反向 · 16RFK</button>
+  </div>
+  <div class="row"><label>cube TFLOPS</label><input type="number" id="in-cube" min="0.1" step="0.1" value="410.4"></div>
+  <div class="hint">GEMM 有效吞吐（432 峰值×0.95=410.4），按实测 roofline 校准</div>
+
+  <h3>互连带宽（单向 GB/s）</h3>
+  <div class="row"><label>HCCS 节点内</label><input type="number" id="in-hccs" min="0.1" step="0.1" value="247.8"></div>
+  <div class="row"><label>柜内节点间</label><input type="number" id="in-rack" min="0.1" step="0.1" value="141.6"></div>
+  <div class="row"><label>跨柜</label><input type="number" id="in-cage" min="0.1" step="0.1" value="141.6"></div>
+
+  <h3>拓扑</h3>
+  <div class="row"><label>R_node 卡/节点</label><input type="number" id="in-rn" min="1" step="1" value="8"></div>
+  <div class="row"><label>R_rack 节点/柜</label><input type="number" id="in-rr" min="1" step="1" value="8"></div>
+
+  <h3>EP 扫描点</h3>
+  <div class="row"><label>EP 列表</label><input type="text" id="in-eps" value="8,16,32,64,128,256,512,1024"></div>
+  <div class="hint">逗号分隔；须为 R_node 整数倍，否则该点跳过</div>
+  <div class="chips">
+    <button data-eps="8,16,32,64,128,256,512,1024">8→1024</button>
+    <button data-eps="8,16,32,64,128,256,320">8→320</button>
+    <button data-eps="8,16,32,64">≤1 柜</button>
+  </div>
+
+  <h3>预设</h3>
+  <div class="presets">
+    <button id="pre-roofline">roofline_probe 默认</button>
+    <button id="pre-epprobe">ep_probe 默认</button>
+  </div>
+    </div>
+  </div>
   <div class="echo" id="echo"></div>
   <div class="kpis" id="kpis"></div>
 
@@ -461,7 +474,6 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
         <label>cube TFLOPS <input type="number" id="in-mfu-cube" min="0.1" step="0.1" value="410.4"></label>
         <span class="sec-sub" id="mfuCoefNote"></span>
       </div>
-      </div>
       <div class="kpis" id="mfuKpis"></div>
     </div>
     <details class="card detcard" style="margin-bottom:14px">
@@ -474,8 +486,6 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
         <label>R_node <input type="number" id="in-mfu-rn" min="1" step="1" value="8"></label>
         <label>R_rack <input type="number" id="in-mfu-rr" min="1" step="1" value="8"></label>
         <span class="sec-sub">通信 N 与上限曲线随这些带宽/拓扑变化（单向 GB/s）</span>
-      </div>
-        <span class="sec-sub">通信 N 与上限曲线随侧栏 HCCS/RACK/CAGE 带宽与 R_node/R_rack 拓扑变化</span>
       </div>
       <div class="kpis" id="mfuRoofKpis"></div>
       <div class="charts" style="max-width:680px">
@@ -2488,6 +2498,7 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
 </script>
 </body>
 </html>
+
 
 
 
