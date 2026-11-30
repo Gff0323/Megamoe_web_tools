@@ -1,4 +1,4 @@
-// 校验网页模型与原 Python 脚本数值完全一致。
+﻿// 校验网页模型与原 Python 脚本数值完全一致。
 // 用法：
 //   1) python test/bigop_fused/roofline_probe.py --csv /tmp/r.csv --out /tmp/r.png
 //      python test/bigop_fused/ep_probe.py       --csv /tmp/e.csv --out /tmp/e.png
@@ -94,13 +94,8 @@ if (process.argv[4]){
     chk(`${tag} saved(bf16)`, Nb.savedT, s.saved_bf16);
     chk(`${tag} saved(mxfp8)`, Nm.savedT, s.saved_mxfp8);
     chk(`${tag} saved(mxfp8+clip)`, Nc.savedT, s.saved_mxfp8_clip);
-    chk(`${tag} saved(mgroup)=嵌入档`, G.savedT, s.saved_mgroup_bf16);
-    chk(`${tag} saved(udma)=bf16档(不含packedX)`, U.savedT, s.saved_bf16);
     chk(`${tag} dispatch 输出(normal)`, Nn.dispatchOutT, s.dispatch_output);
-    chk(`${tag} dispatch 输出(udma 并入 SHMEM)`, U.dispatchOutT, 0);
     chk(`${tag} transient(normal)`, Nn.transT, s.transient_normal);
-    chk(`${tag} transient(mgroup)`, Gn.transT, s.transient_mgroup);
-    chk(`${tag} transient(udma)`, U.transT, s.transient_udma);
     chk(`${tag} backward(none含重算)`, Nn.bwdT, s.backward_none);
     chk(`${tag} backward(saved免重算)`, Nb.bwdT, s.backward_saved);
     chk(`${tag} shmem=PeerPayloadLayout(MTE)`, Nn.shmT, s.shmem_normal_cpp);

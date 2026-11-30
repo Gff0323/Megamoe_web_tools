@@ -65,7 +65,7 @@ ok(html.includes("生命周期") && html.includes("F→B") && html.includes("仅
 ok(html.includes("xTitle: '训练阶段（每 rank）'"), "M1 xTitle");
 ok(html.includes("peakMark: true") && html.includes("↑ 峰值"), "M1 峰值标注");
 ok(html.includes("const BX = i => Lm + (i + 0.5) * iw / n"), "柱状图槽位居中");
-for (const v of ["529408", "1074271232", "554177536", "939655168", "2013926400",
+for (const v of ["529408", "1074271232", "554177536", "939655168",
   "3624141888", "2550433344", "536871168", "998846464"])
   ok(html.includes(v), `锚点常量 ${v}`);
 ok(html.includes("/*MODEL-START*/") && html.includes("/*MODEL-END*/"), "MODEL 标记");
@@ -137,7 +137,7 @@ const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).
   " const m1n = document.getElementById('m1').children.length;" +
   " const m3n = document.getElementById('m3').children.length;" +
   " const tbl = document.getElementById('memTbl').innerHTML;" +
-  " document.querySelector('#segVar .active').dataset.v = 'udma'; setTab('mem');" +
+  " document.querySelector('#segSave .active').dataset.v = 'mxfp8'; setTab('mem');" +
   " const kpisU = document.getElementById('memKpis').innerHTML;" +
   " const m1nU = document.getElementById('m1').children.length;" +
   " setTab('pipe');" +
@@ -193,7 +193,7 @@ else {
   ok(P.m3n === 1, "运行时：M3 SVG 渲染 (" + P.m3n + ")");
   ok((P.kpis || "").includes("rank 同步头") && (P.kpis || "").includes("combine / topkGrad 数据区"), "运行时：SHMEM 构成条");
   ok((P.tbl || "").includes("rank 同步头"), "运行时：账本同步头行");
-  ok((P.kpisU || "").includes("PeerPayload") || (P.kpisU || "").includes("rank 同步头"), "运行时：UDMA 变体渲染");
+  ok((P.kpisU || "").includes("rank 同步头") && (P.kpisU || "").includes("MXFP8"), "运行时：MXFP8 保存模式重渲染");
   ok((P.mfu || "").includes("计算地板 C") && !(P.mfu || "").includes("通信 N"), "运行时：MFU 核心卡（无通信依赖）");
   ok((P.mfuR || "").includes("通信 N") && (P.mfuR || "").includes("融合上限"), "运行时：roofline 对比卡（折叠区）");
   ok((P.mfu2 || "").includes("%") && (P.mfu2 || "").includes("TFLOPS"), "运行时：MFU 数值计算");
@@ -218,6 +218,8 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
+
 
 
 

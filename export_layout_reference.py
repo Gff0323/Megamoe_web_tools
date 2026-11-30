@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """导出布局参考值(JSON)，供 verify_model.mjs 对账网页显存模型。
 
 数据来源（本仓自包含，无需 MegaMoe 源码）：
@@ -63,3 +63,4 @@ for s in SHAPES:
     })
 
 print(json.dumps(out))
+

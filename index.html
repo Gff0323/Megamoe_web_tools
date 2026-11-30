@@ -317,7 +317,7 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
           <div class="specrow"><span>topK</span><b>1 ~ min(32, E)</b></div>
           <div class="specrow"><span>维度</span><b>H、I 均为 256 的倍数</b></div>
           <div class="specrow"><span>gate/up 保存</span><b>bf16（默认）/ mxfp8 / none 重算</b></div>
-          <div class="specrow"><span>通信后端</span><b>MTE（默认）/ UDMA</b></div>
+          <div class="specrow"><span>通信后端</span><b>MTE（SHMEM 对称窗 + PeerPayload）</b></div>
           <div class="specrow"><span>可观测</span><b>DEEPEP_MEGAMOE_TIMER 核内打点</b></div>
         </div>
       </div>
@@ -623,12 +623,6 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
     <div class="sec-h">① 配置<span class="sec-sub">符号与约定见页底 ⑥ · gate/up 模式 = 运行时 MEGAMOE_SAVE_GMM1_OUTPUT（默认 bf16）</span></div>
     <div class="card memcfg" id="memForm">
       <div class="memrow0">
-        <span class="cfglab">路径</span>
-        <div class="seg" id="segVar" style="margin:0;max-width:300px">
-          <button data-v="normal" class="active">普通 BF16</button>
-          <button data-v="mgroup">MGroup</button>
-          <button data-v="udma">UDMA</button>
-        </div>
         <span class="cfglab">gate/up</span>
         <div class="seg" id="segSave" style="margin:0;max-width:500px">
           <button data-v="none">重算</button>
@@ -804,7 +798,7 @@ function memModel(c){
   //    train PR 后普通前向 embedDispatchOutput=false：saved 不含 packed X / routed 权重，
   //    它们以独立 dispatch_output 张量返回框架；MGroup 仍嵌（默认 true）；
   //    UDMA 的 packed X / routed 权重本就在 SHMEM 窗（ptrA1 / routed 行）
-  const embed = c.variant === 'mgroup';
+  const embed = false;   // main：packed X 恒为独立 dispatch 输出，不嵌 saved（保留变量便于回加变体）
   const savedDefs = [
     ...(embed ? [['ptrA · packed X', '[R,K] BF16', 'Align512(2·R·K)', alignUpTo(2*R*K, 512), 'saved', '反向 GMM1 重算与 dW1 直接读取；Dispatch 直接写入（MGroup 仍嵌入 saved）']] : []),
     ['ptrcumsumMM', '[EP,EPR] i32', 'Align512(4·EP·EPR)', alignUpTo(4*P*E, 512), 'saved', '各 expert 按来源 rank 的累计行数 / 分组'],
@@ -816,10 +810,10 @@ function memModel(c){
   ];
   // ①b dispatch 输出：独立张量返回框架（normal 变体，embedDispatchOutput=false）
   //    框架可保留给常规 backward，也可释放走重派发反向（多一次 dispatch 通信换驻留）
-  const dispatchDefs = c.variant === 'normal' ? [
+  const dispatchDefs = [
     ['packed tokens（Xpacked）', '[R,K] BF16', 'Align512(2·R·K)', alignUpTo(2*R*K, 512), 'disp', 'Dispatch 输出独立张量；反向 dW1 的 A 矩阵（重算模式亦供 GMM1 重算）'],
     ['packed routed TopK 权重', '[R] BF16', 'Align512(2·R)', alignUpTo(2*R, 512), 'disp', '与 packed tokens 同行序；epilogue Hp=p·H / dH=p·dHp'],
-  ] : [];
+  ];
   const dispatchOutT = dispatchDefs.reduce((x, d) => x + d[3], 0);
   const packedXBytes = embed
     ? (savedDefs.find(d => d[0] === 'ptrA · packed X') || [])[3] || 0
@@ -965,7 +959,6 @@ function memAnchors(){
     ['saved · 保存 BF16（normal，dispatch 独立）', 1074271232, mk('normal', { saveMode: 'bf16' }).savedT],
     ['saved · 保存 MXFP8（无裁剪）', 554177536, mk('normal', { saveMode: 'mxfp8' }).savedT],
     ['saved · MXFP8 + 裁剪掩码（v2）', 654840832, mk('normal', { saveMode: 'mxfp8', clipMasks: true }).savedT],
-    ['saved · MGroup BF16（仍嵌 packed X）', 2013926400, mk('mgroup', { saveMode: 'bf16' }).savedT],
     ['dispatch 输出（packed X + routed 权重）', 939655168, mk('normal').dispatchOutT],
     ['普通 transient（A2 + swiglu→gmm2 flag）', 536871168, mk('normal').transT],
     ['backward · none（含重算 gate/up）', 3624141888, mk('normal', { saveMode: 'none' }).bwdT],
@@ -1588,7 +1581,6 @@ function humanBytes(b){
 }
 function readMemCfg(){
   const num = id => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? null : v; };
-  const av = document.querySelector('#segVar .active');
   const sv = document.querySelector('#segSave .active');
   let saveMode = sv && sv.dataset && sv.dataset.v ? sv.dataset.v : 'bf16';
   const clipMasks = saveMode === 'mxfp8clip';
@@ -1597,7 +1589,7 @@ function readMemCfg(){
     topk: num('mm-topk'),
     ep: num('mm-ep'), epr: num('mm-epr'), r: num('mm-r'), hbm: num('mm-hbm'),
     saveMode, clipMasks,
-    variant: av && av.dataset && av.dataset.v ? av.dataset.v : 'normal' };
+    variant: 'normal' };   // DeepEP main 只剩一条 BF16 训练路径（无 MGroup/UDMA 变体）
 }
 function validateMem(c){
   const e = [];
@@ -1614,8 +1606,6 @@ function validateMem(c){
 function applyMemInputs(c){
   $('#mm-m').value = c.m; $('#mm-k').value = c.k; $('#mm-f').value = c.f; $('#mm-topk').value = c.topk;
   $('#mm-ep').value = c.ep; $('#mm-epr').value = c.epr; $('#mm-r').value = c.r; $('#mm-hbm').value = c.hbm;
-  document.querySelectorAll('#segVar button').forEach(b =>
-    b.classList.toggle('active', b.dataset.v === c.variant));
   const sm = c.saveMode === 'mxfp8' && c.clipMasks ? 'mxfp8clip' : (c.saveMode || 'bf16');
   document.querySelectorAll('#segSave button').forEach(b =>
     b.classList.toggle('active', b.dataset.v === sm));
@@ -1623,7 +1613,7 @@ function applyMemInputs(c){
 function writeMemHash(c){
   const sv = c.saveMode === 'mxfp8' && c.clipMasks ? 'mxfp8clip' : c.saveMode;
   const p = new URLSearchParams({ tab: 'mem', m: c.m, k: c.k, f: c.f, topk: c.topk,
-    ep: c.ep, epr: c.epr, r: c.r, hbm: c.hbm, v: c.variant, sv });
+    ep: c.ep, epr: c.epr, r: c.r, hbm: c.hbm, sv });
   try { history.replaceState(null, '', '#' + p.toString()); } catch (e) { /* file:// 限制 */ }
 }
 let mrt = null;
@@ -1648,7 +1638,7 @@ function renderMemory(){
   const extBytes = L.savedT - L.legacySavedT;
   const modeName = SAVE_NAME[c.saveMode] + (c.saveMode === 'mxfp8' && c.clipMasks ? '+掩码' : '');
   const dm = $('#decideMode');
-  if (dm) dm.textContent = `当前：${VAR_NAME[c.variant]} · ${modeName}`;
+  if (dm) dm.textContent = `当前：BF16 融合算子 · ${modeName}`;
 
   // R 容量提示
   const warn = $('#memWarn');
@@ -1690,13 +1680,9 @@ function renderMemory(){
       brk: L.shmem.map((r, i) => ({ name: r.name, bytes: r.bytes, color: SHMEM_COLORS[i % SHMEM_COLORS.length] })),
       brkT: L.shmT },
     { l: '前向保存 → 反向使用（saved + dispatch 输出）', v: humanBytes(L.savedT + L.dispatchOutT),
-      s: c.variant === 'normal'
-        ? '每个未反传 micro-batch 一份；packed X 为独立 dispatch 输出，由 retain_dispatch_output 控制：True（默认）驻留，False 释放但重派发反向未集成（backward 会报错）'
-        : c.variant === 'mgroup'
-          ? '每个未反传 micro-batch 一份（MGroup 前向仍把 packed X 嵌在 saved 内）'
-          : '每个未反传 micro-batch 一份；packed X / routed 权重已在 SHMEM 窗（ptrA1 / routed 行）',
+      s: '每个未反传 micro-batch 一份；packed X 为独立 dispatch 输出，由 retain_dispatch_output 控制：True（默认）驻留，False 释放但重派发反向未集成（backward 会报错）',
       brk: [
-        ...(L.packedXBytes ? [{ name: c.variant === 'normal' ? 'packed X（dispatch 输出·可释放）' : 'packed X（saved 内嵌）',
+        ...(L.packedXBytes ? [{ name: 'packed X（dispatch 输出·可释放）',
           bytes: L.packedXBytes, color: '#6366f1' }] : []),
         ...(savedGU ? [{ name: `gate/up ${modeName}`, bytes: extBytes, color: '#7c3aed' }] : []),
         { name: '元数据+routed', bytes: Math.max(0, L.savedT + L.dispatchOutT - L.packedXBytes - (savedGU ? extBytes : 0)), color: '#94a3b8' },
@@ -1780,16 +1766,12 @@ function renderMemory(){
   const recBytes = recomputeRows.reduce((x, r) => x + r.bytes, 0);
   const scaleBytes = L.saved.filter(r => r.name.indexOf('scale') >= 0 || r.name.indexOf('位平面') >= 0)
     .reduce((x, r) => x + r.bytes, 0);
-  const dispNote = c.variant === 'normal'
-    ? 'train PR 后 Dispatch 输出独立于 saved-state 返回框架，由 retain_dispatch_output 控制（默认 True 驻留；False 释放但重派发反向未集成，backward 报错）；保留则反向直接读（dW1 的 A 矩阵）'
-    : c.variant === 'mgroup'
-      ? 'MGroup 前向仍嵌 saved（embedDispatchOutput 默认 true）；反向直接读'
-      : 'UDMA：packed X 在 SHMEM 窗 ptrA1，不占 saved';
+  const dispNote = 'Dispatch 输出独立于 saved-state 返回框架，由 retain_dispatch_output 控制（默认 True 驻留；False 释放但重派发反向未集成，backward 报错）；保留则反向直接读（dW1 的 A 矩阵）';
   const srow = n => { const r = L.saved.find(x => x.name === n); return r ? r.bytes : 0; };
   const decideRows = [
-    ['packed X（Xpacked）[R,K]', L.packedXBytes, c.variant === 'normal' ? 'Dispatch 输出' : '存',
-     c.variant === 'normal' ? '传入 backward' : '直接读', dispNote,
-     c.variant === 'normal' ? 'F→B·可释放' : 'F→B'],
+    ['packed X（Xpacked）[R,K]', L.packedXBytes, 'Dispatch 输出',
+     '传入 backward', dispNote,
+     'F→B·可释放'],
     ['gate / up（Z [R,N]）', savedGU ? extBytes : recBytes,
      savedGU ? (c.saveMode === 'mxfp8' ? `保存 MXFP8${c.clipMasks ? '+掩码' : ''}` : '保存 BF16') : '不落盘',
      savedGU ? '直接读（反量化）' : '重算并落盘',
@@ -1802,9 +1784,9 @@ function renderMemory(){
     ['SwiGLU 输出 H [R,F]', L.transient[0].bytes, '不存',
      savedGU ? '由保存的 gate/up 重建' : '重算',
      'H 本身始终不保存（transient 即弃）；反向得 Hp=p·H：保存模式直接读 gate/up 重建，重算模式跑 GMM1 bwd', '仅 F'],
-    ['packed TopK 权重 [R]', L.routedWBytes, c.variant === 'normal' ? 'Dispatch 输出' : '存', '直接读',
+    ['packed TopK 权重 [R]', L.routedWBytes, 'Dispatch 输出', '直接读',
      '与 packed X 同行序；epilogue 计算 Hp=p·H、dH=p·dHp（原始 topk_weights 不能替代它）',
-     c.variant === 'normal' ? 'F→B·可释放' : 'F→B'],
+     'F→B·可释放'],
     ['路由元数据（cumsum/双索引/sumBeforeRank）', srow('ptrcumsumMM') + srow('expandedRowIdx') + srow('expandedRowIdxGather') + srow('ptrSumBeforeRank'),
      '存', '直接读', '反向寻址、dY 重排、Unpermute、跨 rank 传输边界全部依赖，量小必须存', 'F→B'],
     ['完整计数表快照 [EP,S]', srow('ptrSavedTokenPerExpert'), '存', 'Restore',
@@ -1864,10 +1846,10 @@ function initAnchorBadge(){
     anc.map(a => `${a[0]}：期望 ${a[1].toLocaleString('en-US')} / 实算 ${a[2].toLocaleString('en-US')}`).join('\n');
   $('#memAbout').innerHTML =
     '<p>口径：saved 布局按变体区分——普通前向 embedDispatchOutput=false（saved 不含 packed X/routed 权重，' +
-    '它们以独立 dispatch_output 张量返回框架，由 retain_dispatch_output 控制：True（默认）驻留，False 释放但重派发反向未集成）；MGroup 仍嵌（默认 true）；UDMA 的 packed X/routed 在 SHMEM 窗。' +
+    '它们以独立 dispatch_output 张量返回框架，由 retain_dispatch_output 控制：True（默认）驻留，False 释放但重派发反向未集成）。' +
     'transient 普通 BF16 追加 Dispatch tile ready（Align512），' +
     'MGroup 追加 Wave ready（Align128），UDMA 为紧凑布局（combineReady，Align512）；' +
-    'SHMEM 普通/MGroup 共用 PeermemInfo（含 routed TopK 权重槽），UDMA 另有 dispatch 信号与 [R,K] 激活接收区。' +
+    'SHMEM 走 BF16 训练 MTE 路径：72KiB 同步头 + 紧凑计数收件箱 + 计数表 + PeerPayloadLayout。' +
     'SHMEM 初始化额度：Align2MiB(布局需要量)（local_mem_size 仅服务本算子，固定 shape 按需给即可）；测试脚本另有固定底座 2/3 GiB 口径。</p>' +
     '<p>gate/up 保存模式（MEGAMOE_SAVE_GMM1_OUTPUT）：none=不保存，反向重算 GMM1（16RFK 口径，backward ws 含 recomputeGate/Up）；' +
     'bf16=全精度保存（2·A512(2·R·F)），运行时默认；mxfp8=每 32 元素一组 FP8+scale（A512(R·F)+2·A512(R·⌈F/32⌉)），' +
@@ -1894,7 +1876,7 @@ function exportMemCSV(){
   const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `megamoe_memory_M${Math.floor(c.m)}_K${Math.floor(c.k)}_N${Math.floor(c.n)}_T${Math.floor(c.topk)}_EP${Math.floor(c.ep)}_R${Math.floor(c.r)}_${c.variant}.csv`;
+  a.download = `megamoe_memory_M${Math.floor(c.m)}_K${Math.floor(c.k)}_N${Math.floor(c.n)}_T${Math.floor(c.topk)}_EP${Math.floor(c.ep)}_R${Math.floor(c.r)}.csv`;
   a.click();
   URL.revokeObjectURL(a.href);
   toast(`已导出 ${lines.length - 1} 行账本 CSV`);
@@ -2434,12 +2416,6 @@ document.getElementById('memForm').addEventListener('input', () => {
   clearTimeout(mrt);
   mrt = setTimeout(renderMemory, 140);
 });
-document.querySelectorAll('#segVar button').forEach(b =>
-  b.addEventListener('click', () => {
-    document.querySelectorAll('#segVar button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    renderMemory();
-  }));
 document.querySelectorAll('#segSave button').forEach(b =>
   b.addEventListener('click', () => {
     document.querySelectorAll('#segSave button').forEach(x => x.classList.remove('active'));
@@ -2503,6 +2479,7 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
 </script>
 </body>
 </html>
+
 
 
 
