@@ -642,6 +642,16 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
         <div class="f"><label>HBM（GB/rank）</label><input type="number" id="mm-hbm" min="1" step="1" value="64"></div>
       </div>
       <div class="memrow2">
+        <span class="cfglab">典型模型</span>
+        <span class="mchips">
+          <button data-shape="v4pro" title="DeepEP configs/deepseek_v4_pro.json：hidden 7168 / I 3072 / 384 experts / topk 6；M 取 bs 4096">DeepSeek-V4-Pro（bs 4096）</button>
+          <button data-shape="v4pro-small" title="同上模型，M 取 bs 96">DeepSeek-V4-Pro（bs 96）</button>
+          <button data-shape="smoke" title="DeepEP configs/smoke.json：hidden 1024 / I 256 / 8 experts / topk 2；M 取 bs 96">smoke 回归（小形状）</button>
+          <button data-shape="docs" title="文档锚点形状：M4096 K7168 F4096 topK16 EP8 EPR4">文档锚点</button>
+        </span>
+        <span class="sec-sub">点击会同时把 EPR 设成 全局专家数 ÷ EP，并把 R 设为均衡档</span>
+      </div>
+      <div class="memrow2">
         <span class="cfglab">maxRecvTokens 预设</span>
         <span class="mchips">
           <button data-rr="mt" title="均衡路由：每 rank 平均接收 M·T 行（发多少收多少），Align128。对应测试 balanced 模式（默认）">均衡 M·T</button>
@@ -2431,6 +2441,34 @@ document.querySelectorAll('.mchips button[data-rr]').forEach(b =>
     else return;   // 只保留两档：均衡 / 文档默认上限
     $('#mm-r').value = v;
     renderMemory();
+  }));
+// 典型模型 shape 预设（数值来自 DeepEP 的 configs/*.json）
+const MODEL_SHAPES = {
+  'v4pro':       { m: 4096, k: 7168, f: 3072, topk: 6, experts: 384, label: 'DeepSeek-V4-Pro (bs 4096)' },
+  'v4pro-small': { m: 96,   k: 7168, f: 3072, topk: 6, experts: 384, label: 'DeepSeek-V4-Pro (bs 96)' },
+  'smoke':       { m: 96,   k: 1024, f: 256,  topk: 2, experts: 8,   label: 'smoke 回归' },
+  'docs':        { m: 4096, k: 7168, f: 4096, topk: 16, experts: 32, label: '文档锚点' },
+};
+document.querySelectorAll('[data-shape]').forEach(b =>
+  b.addEventListener('click', () => {
+    const s = MODEL_SHAPES[b.dataset.shape];
+    if (!s) return;
+    const ep = Math.max(1, Math.floor(num('mm-ep') || 8));
+    document.getElementById('mm-m').value = s.m;
+    document.getElementById('mm-k').value = s.k;
+    document.getElementById('mm-f').value = s.f;
+    document.getElementById('mm-topk').value = s.topk;
+    let eprNote = '';
+    if (s.experts % ep === 0){
+      document.getElementById('mm-epr').value = s.experts / ep;
+    } else {
+      eprNote = '（专家数 ' + s.experts + ' 不被 EP=' + ep + ' 整除，EPR 未改）';
+    }
+    const r = Math.ceil(s.m * s.topk / 128) * 128;
+    document.getElementById('mm-r').value = r;
+    renderMemory();
+    toast('已套用 ' + s.label + '：M=' + s.m + ' K=' + s.k + ' F=' + s.f
+      + ' topK=' + s.topk + ' EP=' + ep + ' R=' + r + eprNote);
   }));
 $('#mm-sync').addEventListener('click', () => {
   const cfg = readCfg();

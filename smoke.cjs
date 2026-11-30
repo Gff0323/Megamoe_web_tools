@@ -39,6 +39,8 @@ ok(html.includes("data-open=\"roof\"") && html.includes("toolgrid"), "工具页�
 ok(!html.includes('<aside class="card cfg"'), "无左侧配置栏（Roofline 配置在页内）");
 ok(html.includes("演进路线 · 显存账本 · 流水排布 · 算力利用率"), "页头副标题覆盖全部页面");
 ok(html.includes("in-mfu-m") && html.includes("in-mfu-cube"), "MFU 页自带模型参数");
+ok(html.includes("data-shape=\"v4pro\"") && html.includes("MODEL_SHAPES"), "典型模型 shape 预设");
+ok(html.includes("configs/deepseek_v4_pro.json"), "预设标注数据来源");
 ok(html.includes(".cfg.incfg{") && html.includes("cfgt"), "Roofline 配置卡样式");
 ok(html.includes("两个关键节点") && html.includes(".tl:before"), "时间线样式与说明");
 ok(html.includes(".tab-tool{display:none}"), "工具按钮默认隐藏");
@@ -218,6 +220,7 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
 
 
 
