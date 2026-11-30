@@ -1,4 +1,6 @@
 ﻿<!DOCTYPE html>
+
+
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -449,15 +451,30 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
         </div>
         <label>实测耗时 <input type="number" id="in-mfu-ms" min="0" step="0.01" placeholder="ms"> ms/次</label>
         <label>baseline 耗时 <input type="number" id="in-mfu-base" min="0" step="0.01" placeholder="可选 ms"> ms/次</label>
-        <label>F <select id="in-mfu-f"></select></label>
+      </div>
+      <div class="mfurow">
+        <span class="cfglab">模型</span>
+        <label>M <input type="number" id="in-mfu-m" min="1" step="64" value="4096"></label>
+        <label>K <input type="number" id="in-mfu-k" min="1" step="64" value="7168"></label>
+        <label>topK <input type="number" id="in-mfu-topk" min="1" step="1" value="8"></label>
+        <label>F <input type="number" id="in-mfu-f" min="1" step="64" value="4096"></label>
+        <label>cube TFLOPS <input type="number" id="in-mfu-cube" min="0.1" step="0.1" value="410.4"></label>
         <span class="sec-sub" id="mfuCoefNote"></span>
+      </div>
       </div>
       <div class="kpis" id="mfuKpis"></div>
     </div>
     <details class="card detcard" style="margin-bottom:14px">
-      <summary><span class="card-t">与 roofline 上限对比（可选 · 需要互连带宽与拓扑，见侧栏）</span></summary>
+      <summary><span class="card-t">与 roofline 上限对比（可选 · 需要互连带宽与拓扑）</span></summary>
       <div class="mfurow">
         <label>EP <input type="number" id="in-mfu-ep" min="1" step="1" value="8"></label>
+        <label>HCCS <input type="number" id="in-mfu-hccs" min="0.1" step="0.1" value="247.8"></label>
+        <label>柜内 <input type="number" id="in-mfu-rack" min="0.1" step="0.1" value="141.6"></label>
+        <label>跨柜 <input type="number" id="in-mfu-cage" min="0.1" step="0.1" value="141.6"></label>
+        <label>R_node <input type="number" id="in-mfu-rn" min="1" step="1" value="8"></label>
+        <label>R_rack <input type="number" id="in-mfu-rr" min="1" step="1" value="8"></label>
+        <span class="sec-sub">通信 N 与上限曲线随这些带宽/拓扑变化（单向 GB/s）</span>
+      </div>
         <span class="sec-sub">通信 N 与上限曲线随侧栏 HCCS/RACK/CAGE 带宽与 R_node/R_rack 拓扑变化</span>
       </div>
       <div class="kpis" id="mfuRoofKpis"></div>
@@ -1375,13 +1392,21 @@ function render(){
 // ---------- 实测 MFU：FLOPs = coef·R·F·K（与 modelAnalyze 同口径），C/N 复用同一模型 ----------
 function renderMfu(){
   const box = document.getElementById('mfuKpis');
-  const cfg = readCfg();
-  if (!(cfg.cube > 0) || !cfg.fList.length){ box.innerHTML = ''; return; }
-  const fsel = document.getElementById('in-mfu-f');
-  const curF = fsel.value;
-  fsel.innerHTML = cfg.fList.map(f => `<option value="${f}">F=${f}</option>`).join('');
-  fsel.value = cfg.fList.includes(+curF) ? curF : String(cfg.fList[Math.floor(cfg.fList.length / 2)]);
-  const f = +fsel.value || cfg.fList[0];
+  // MFU 页自带参数（不再借用 Roofline 侧栏）
+  const numIn = (id, dflt) => {
+    const el = document.getElementById(id);
+    const v = el ? parseFloat(el.value) : NaN;
+    return isFinite(v) && v > 0 ? v : dflt;
+  };
+  const cfg = {
+    m: numIn('in-mfu-m', 4096), k: numIn('in-mfu-k', 7168),
+    topk: numIn('in-mfu-topk', 8), cube: numIn('in-mfu-cube', 410.4),
+    fList: [numIn('in-mfu-f', 4096)],
+    bwHccs: numIn('in-mfu-hccs', 247.8), bwRack: numIn('in-mfu-rack', 141.6),
+    bwCage: numIn('in-mfu-cage', 141.6), rn: numIn('in-mfu-rn', 8), rr: numIn('in-mfu-rr', 8),
+    coef: 22, mode: 'layer', eps: ['8']
+  };
+  const f = cfg.fList[0];
   const ep = parseInt(document.getElementById('in-mfu-ep').value, 10);
   const ms = parseFloat(document.getElementById('in-mfu-ms').value);
   const mMode = (document.querySelector('#segMfuMode .active') || {}).dataset
@@ -2370,7 +2395,7 @@ $('#btn-link').addEventListener('click', () => copyText(location.href));
 // ---------- Tab 切换 ----------
 function setTab(t){
   document.body.classList.toggle('mem', t === 'mem');
-  document.body.classList.toggle('noside', t !== 'roof' && t !== 'mfu');
+  document.body.classList.toggle('noside', t !== 'roof');   // 侧栏只服务 Roofline
   $('#tabRoofline').style.display = t === 'roof' ? '' : 'none';
   $('#tabMemory').style.display = t === 'mem' ? '' : 'none';
   $('#tabMfu').style.display = t === 'mfu' ? '' : 'none';
@@ -2463,6 +2488,8 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
 </script>
 </body>
 </html>
+
+
 
 
 

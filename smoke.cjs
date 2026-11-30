@@ -20,6 +20,7 @@ for (const [nm, pat] of [["CSS tabbar", ".tabbar{"], ["CSS memcfg", ".memcfg .gr
 for (const id of ["tabRoofline", "tabMemory", "tabMfu", "memKpis", "memTbl", "memDecide", "mm-csv",
   "mm-anchor", "m1", "m2", "m3", "m4", "ch1", "in-m", "mm-hbm", "mm-f", "mm-r",
   "mfuForm", "in-mfu-ms", "in-mfu-base", "in-mfu-ep", "in-mfu-f", "mfuKpis", "mfuRoofKpis",
+  "in-mfu-m", "in-mfu-k", "in-mfu-topk", "in-mfu-cube", "in-mfu-hccs", "in-mfu-rn",
   "tabPipe", "pipeFwdTbl", "pipeBwdTbl", "pipeTraceTbl", "segFwdSched", "segBwdSave",
   "ganttCard", "ganttFile", "ganttDemo", "ganttHost", "ganttEmpty", "ganttLegend", "ganttMeta",
   "pipeSchematic", "schedHost", "schedLegend", "schedCaption", "segSched", "segWaves",
@@ -37,6 +38,8 @@ ok(html.includes("MegaMoe 是什么") && html.includes("introspec"), "首页介�
 ok(html.includes("data-open=\"roof\"") && html.includes("toolgrid"), "工具页卡片");
 ok(html.includes("body.noside .layout > aside.cfg"), "路线图/流水页隐藏 Roofline 侧栏");
 ok(html.includes("演进路线 · 显存账本 · 流水排布 · 算力利用率"), "页头副标题覆盖全部页面");
+ok(html.includes("in-mfu-m") && html.includes("in-mfu-cube"), "MFU 页自带模型参数");
+ok(html.includes("侧栏只服务 Roofline"), "侧栏仅 Roofline 显示");
 ok(html.includes("两个关键节点") && html.includes(".tl:before"), "时间线样式与说明");
 ok(html.includes(".tab-tool{display:none}"), "工具按钮默认隐藏");
 ok(html.includes("SCHED_MEAS") && html.includes("波周期 228") && html.includes("不是 2×"), "示意以实测为据");
@@ -126,6 +129,7 @@ const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).
   " const roadHtml = document.getElementById('roadmapHost').innerHTML;" +
   " const roadSum = document.getElementById('roadmapSummary').innerHTML;" +
   " const sideHiddenOnRoad = document.body.classList.contains('noside');" +
+  " setTab('mfu'); const sideHiddenOnMfu = document.body.classList.contains('noside');" +
   " setTab('roof'); const sideShownOnRoof = !document.body.classList.contains('noside');" +
   " setTab('home');" +
   " setTab('mem');" +
@@ -172,7 +176,7 @@ const code2 = code.replace("return { kpis, m1n, m3n, tbl, kpisU, m1nU, m4n, mfuT
   " const bwdSave = document.getElementById('mfuCoefNote').textContent;" +
   " document.querySelector('#segMfuSave .active').dataset.v = 'recompute'; renderMfu();" +
   " const bwdRec = document.getElementById('mfuCoefNote').textContent;" +
-  " return { kpis, m1n, m3n, tbl, kpisU, m1nU, m4n, mfuTabShown, mfuK, mfu, mfu2, mfuF, mfuR, layerSave, bwdSave, bwdRec, pipeTabShown, fwdTbl, bwdTbl, traceTbl, fwdNote1, ganttSvg, ganttMetaTxt, ganttLeg, schedSvg, schedLeg, schedBwd, roadShown, roadHtml, roadSum, sideHiddenOnRoad, sideShownOnRoof };");
+  " return { kpis, m1n, m3n, tbl, kpisU, m1nU, m4n, mfuTabShown, mfuK, mfu, mfu2, mfuF, mfuR, layerSave, bwdSave, bwdRec, pipeTabShown, fwdTbl, bwdTbl, traceTbl, fwdNote1, ganttSvg, ganttMetaTxt, ganttLeg, schedSvg, schedLeg, schedBwd, roadShown, roadHtml, roadSum, sideHiddenOnRoad, sideShownOnRoof, sideHiddenOnMfu };");
 let P = null, runErr = null;
 try { P = new Function(code2)() || globalThis.__smoke; } catch (e) { runErr = e; }
 
@@ -181,7 +185,7 @@ if (runErr) { checks++; fails++;
   if (runErr.stack) console.error(runErr.stack.split("\n").slice(1, 4).join("\n")); }
 else {
   ok(P.roadShown === true, "运行时：默认落路线图页");
-  ok(P.sideHiddenOnRoad === true && P.sideShownOnRoof === true, "运行时：侧栏仅 roof/mfu 显示");
+  ok(P.sideHiddenOnRoad === true && P.sideShownOnRoof === true && P.sideHiddenOnMfu === true, "运行时：侧栏仅 roof 显示");
   ok((P.roadHtml || "").includes("训练算子支持") && (P.roadHtml || "").includes("合入 DeepEP main"), "运行时：两个节点渲染");
   ok((P.roadSum || "").includes("两个关键节点"), "运行时：节点统计行");
   ok((P.kpis || "").includes("前向显存峰值 / rank"), "运行时：normal 分支 KPI 渲染");
@@ -214,6 +218,7 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
 
 
 
