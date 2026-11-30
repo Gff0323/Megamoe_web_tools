@@ -865,12 +865,19 @@ function memModel(c){
 
   // ③ backward workspace：backward 调用时才申请（新仓 BackwardWorkspaceLayout）
   //    dpProducts 走 BackwardTopkPartialCount：bf16 保存且 F≤16384、F%64==0 → 整行 topk grad（1 份）
-  const wholeRowTopkGrad = saveMode === 'bf16' && F > 0 && F <= 16384 && F % 64 === 0;
+  // 谓词（对齐 DeepEP main@5eab714 的 mega_moe_bf16_layout.hpp）
+  const streamedTopkGrad = (saveMode === 'none' || saveMode === 'bf16' || saveMode === 'mxfp8')
+    && F > 16384 && F % 256 === 0;                             // UseStreamedTopkGrad
+  const wholeRowTopkGrad = streamedTopkGrad
+    || (F > 0 && F <= 16384 && ((saveMode === 'mxfp8' && F % 256 === 0)
+        || ((saveMode === 'bf16' || saveMode === 'none') && F % 64 === 0)));
+  const recomputeDhpRowReady = saveMode === 'none' && wholeRowTopkGrad && !streamedTopkGrad;
+  const stagedWave = F > 0 && F <= 16384
+    && ((saveMode === 'bf16' && F % 64 === 0) || (saveMode === 'mxfp8' && F % 32 === 0));
   const dpTiles = wholeRowTopkGrad ? 1 : Math.ceil(F / 256);
-  const stagedWave = wholeRowTopkGrad || (saveMode === 'mxfp8' && F > 0 && F % 32 === 0);
   const gmDataGrad = saveMode !== 'none';                    // UseGmForBackwardDataGrad
   const splitExperts = gmDataGrad && E <= 7 ? E : 0;          // DefaultBackwardDispatchSplitExperts
-  const producers = Math.max(1, Math.floor(AIC / P));         // blockNumPerEP = max(1, aic/EP)
+  const vectorCores = 72;                                     // A5 MIX 1:2 的 AIV 数（wideDp 用）
   const readySlot = alignUpTo(4 * E * 16, 128);
   const backwardDefs = [
     ['ptrDO · 加权 dO', '[R,K] BF16', 'Align512(2·R·K)', alignUpTo(2*R*K, 512), 'bwd', 'P0 gather grad_y×p → expert-packed dO'],
@@ -883,17 +890,15 @@ function memModel(c){
     ['ptrDpProducts', wholeRowTopkGrad ? '[R] i32（整行）' : '[R,⌈F/256⌉] i32',
       wholeRowTopkGrad ? 'Align512(4·R)' : 'Align512(4·R·⌈F/256⌉)',
       alignUpTo(4*R*dpTiles, 512), 'bwd',
-      wholeRowTopkGrad ? 'dp 部分和：BF16 保存模式走整行 topk grad（partial=1）' : 'dp 部分和（256 宽 F tile，FP32）'],
+      wholeRowTopkGrad ? 'dp 部分和：整行 topk grad（partial=1，bf16/none 走 F%64、mxfp8 走 F%256）' : 'dp 部分和（256 宽 F tile，FP32）'],
+    ...(streamedTopkGrad ? [['wideDp · 流式归约行', '[vectorCores,F] f32', 'vectorCores·F·4（无对齐）', vectorCores * F * 4, 'bwd', 'F > 16384 时每个 AIV 一行 FP32 复用缓冲']] : []),
     ['control / dispatchReady', '[E·16] i32', 'Align128(4·E·16)', readySlot, 'bwd', '反向 Dispatch 就绪控制'],
     ['aivReady / hDone', '2×i32', 'Align32(4)×2', alignUpTo(4, 32) * 2, 'bwd', 'AIV / H 完成标志'],
     ['dhpReady', '[E·16] i32', 'Align128(4·E·16)', readySlot, 'bwd', 'dHp 就绪计数（新仓新增）'],
     ['dzReady', '[E·16] i32', 'Align128(4·E·16)', readySlot, 'bwd', 'dZ 就绪计数（新仓新增）'],
     ['dxReady', '[E·16] i32', 'Align128(4·E·16)', readySlot, 'bwd', 'dX 就绪计数（新仓新增）'],
     ...(gmDataGrad ? [['doReleased', '[E·16] i32', 'Align128(4·E·16)', readySlot, 'bwd', 'dO 读者全部退场计数（新仓新增）']] : []),
-    ...(splitExperts ? [['dispatch progress', 'E·EP·producers·64B',
-      'Align64(E·EP·producers·64)', alignUpTo(splitExperts * P * producers * 64, 64), 'bwd',
-      '按 producer 的行进度槽（savedMode≠none 且 E≤7）']] : []),
-    ...(splitExperts && stagedWave ? [['stagedReady', '(⌈R/128⌉+E)·64B',
+    ...(splitExperts && (stagedWave || recomputeDhpRowReady) ? [['stagedReady', '(⌈R/128⌉+E)·64B',
       '(⌈R/128⌉+E)·64', ((Math.ceil(R/128) + E) * 64), 'bwd', '分段 wave 就绪区（整行 topk grad）']] : []),
   ];
   const backward = rows(backwardDefs);
@@ -963,8 +968,8 @@ function memAnchors(){
     ['saved · MGroup BF16（仍嵌 packed X）', 2013926400, mk('mgroup', { saveMode: 'bf16' }).savedT],
     ['dispatch 输出（packed X + routed 权重）', 939655168, mk('normal').dispatchOutT],
     ['普通 transient（A2 + swiglu→gmm2 flag）', 536871168, mk('normal').transT],
-    ['backward · none（含重算 gate/up）', 3628074048, mk('normal', { saveMode: 'none' }).bwdT],
-    ['backward · 保存 bf16（整行 topk grad）', 2550441536, mk('normal', { saveMode: 'bf16' }).bwdT],
+    ['backward · none（含重算 gate/up）', 3624141888, mk('normal', { saveMode: 'none' }).bwdT],
+    ['backward · 保存 bf16（整行 topk grad）', 2550433344, mk('normal', { saveMode: 'bf16' }).bwdT],
     // —— SHMEM（BF16 训练 MTE：PeerPayloadLayout）——
     ['SHMEM 布局需要量（MTE，三变体同）', 998846464, mk('normal').shmT],
   ];
@@ -2498,6 +2503,8 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
 </script>
 </body>
 </html>
+
+
 
 
 

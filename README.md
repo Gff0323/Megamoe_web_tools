@@ -130,7 +130,7 @@ node smoke.cjs
 node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json
 ```
 
-公式对齐：`layout_spec.py` 复刻 **DeepEP `main`@e18a161**（2026-11-23）的
+公式对齐：`layout_spec.py` 复刻 **DeepEP `main`@5eab714**（2026-11-26）的
 `mega_moe_bf16_layout.hpp` / `mega_moe_workspace_backward.hpp`。
 重导参考值：
 
@@ -151,7 +151,7 @@ forward transient（−65,792 B：ready 区移出）、backward workspace（`dp`
 默认 shape 由旧口径 1.79 GiB 降到 **0.93 GiB**（1,879,257,088 → 998,846,464 B）。
 UDMA 后端仅在 `codex/deepep-udma-backend` 分支，`main` 已改走 URMA peermem，未建模。
 
-当前基线：**666 项数值全部一致**。
+反向 workspace 于 11-26 变更：去掉 dispatch progress 区（saved 态 −8,192 B）、none 态整行 topk grad 生效（−3,932,160 B）、新增 wideDp（F>16384 时 vectorCores·F·4）。当前基线：**666 项数值全部一致**。
 
 > dispatch 输出口径（train PR 后）：普通前向 `embedDispatchOutput=false`——saved 不含
 > packed X / routed 权重，二者以独立 `dispatch_output` 张量返回框架，由
@@ -167,6 +167,7 @@ UDMA 后端仅在 `codex/deepep-udma-backend` 分支，`main` 已改走 URMA pee
 > 本目录位于独立 worktree `C:\MegaMoe\roofline_web`（分支 `roofline-web-tool`），
 > 与其他 worktree 隔离，避免被 `git clean` / 分支清理误删。日常起服务：
 > `python -m http.server 8791 --directory C:\MegaMoe\roofline_web\test\bigop_fused\roofline_web`
+
 
 
 

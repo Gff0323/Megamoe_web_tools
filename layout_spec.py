@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """MegaMoe BF16 训练 workspace 布局的 python 规格（对齐 DeepEP xx/main）。
 
 新仓（https://github.com/xixing-321/DeepEP，main）**没有** python 布局规格文件，
@@ -7,13 +7,13 @@
   experiments/megamoe/csrc/kernels/mega_moe/common/mega_moe_bf16_layout.hpp
   experiments/megamoe/csrc/kernels/mega_moe/common/mega_moe_workspace_backward.hpp
 
-对齐的提交：xx/main @ e18a161（2026-11-23）。
+对齐的提交：DeepEP main @ 5eab714（2026-11-26）。
 
 已复刻：
   * DispatchOutputLayout
   * TrainingSavedStateLayout（含 weightBytes 可选 FP32 TopK 权重）
   * BackwardWorkspaceLayout + BackwardDispatchProgressLayout
-  * ForwardTransientWorkspaceLayout
+  * ForwardTransientWorkspaceLayout（含 wideDp / 整行 topk grad 新谓词）
 
 未复刻（下一轮）：
   * SHMEM / peermem（新仓为 mega_moe_peermem.hpp，MTE/URMA 两套布局，比训练旧版复杂）
@@ -46,13 +46,36 @@ def align_up(value, alignment):
 
 
 # ---------- 判定谓词（逐字复刻） ----------
+def use_streamed_topk_grad(mode, f):
+    """UseStreamedTopkGrad：F > 16384 且 F%256==0 时按 AIV 流式归约（三种保存模式都适用）。"""
+    return mode in (SAVE_NONE, SAVE_BF16, SAVE_MXFP8) and f > 16384 and f % 256 == 0
+
+
 def use_whole_row_topk_grad(mode, f):
-    """UseWholeRowTopkGrad：BF16 保存模式且 F ≤ 16384、F%64==0 时走整行 topk grad。"""
-    return mode == SAVE_BF16 and f > 0 and f <= 16384 and f % 64 == 0
+    """UseWholeRowTopkGrad：整行归约（含流式）。mxfp8 要求 F%256，bf16/none 要求 F%64。"""
+    if use_streamed_topk_grad(mode, f):
+        return True
+    if not (0 < f <= 16384):
+        return False
+    if mode == SAVE_MXFP8:
+        return f % 256 == 0
+    return mode in (SAVE_BF16, SAVE_NONE) and f % 64 == 0
+
+
+def use_recompute_dhp_row_ready(mode, f):
+    """UseRecomputeDhpRowReady：none + 整行（非流式）时 dHp 用行级就绪。"""
+    return mode == SAVE_NONE and use_whole_row_topk_grad(mode, f) and not use_streamed_topk_grad(mode, f)
 
 
 def use_backward_staged_wave(mode, f):
-    return use_whole_row_topk_grad(mode, f) or (mode == SAVE_MXFP8 and f > 0 and f % 32 == 0)
+    """UseBackwardStagedWave：bf16 要求 F%64，mxfp8 要求 F%32，且 F ≤ 16384。"""
+    if not (0 < f <= 16384):
+        return False
+    if mode == SAVE_BF16:
+        return f % 64 == 0
+    if mode == SAVE_MXFP8:
+        return f % 32 == 0
+    return False
 
 
 def backward_topk_partial_count(mode, f):
@@ -162,19 +185,12 @@ def shmem_size(m, k, topk, ep, epr, route_weight_before_gmm2=True,
     return layout["payloadOffset"] + (payload["total"] if route_weight_before_gmm2 else payload["upToTopkGrad"])
 
 
-def backward_dispatch_progress_size(experts, sources, producers, saved_mode):
-    """BackwardDispatchProgressLayout（64B/槽；仅非 none 模式有）。"""
-    if not (use_gm_for_backward_data_grad(saved_mode) and experts):
-        return 0
-    return align_up(experts * sources * producers * 64, 64)
+def backward_workspace_size(epr, r, k, n, ep, saved_mode=SAVE_BF16, vector_cores=72):
+    """BackwardWorkspaceLayout（DeepEP main@5eab714）。
 
-
-def backward_workspace_size(epr, r, k, n, ep, saved_mode=SAVE_BF16,
-                            aic=DEFAULT_AIC, split_experts=None):
-    """BackwardWorkspaceLayout（新仓）。
-
-    参数：epr=local experts，r=maxRecvTokens，k=hidden，n=2F，
-          ep=world size，aic=AI core 数（决定 producers=blockNumPerEP）。
+    相对 e18a161 的变化：去掉 dispatch progress 区；新增 wideDp（流式 topk grad 时
+    vectorCores × F × 4 字节）；staged ready 条件加上 UseRecomputeDhpRowReady。
+    注意：主机侧当前未传 vectorCores，该分支仅在 F > 16384 时触发。
     """
     recompute = saved_mode == SAVE_NONE
     gm_data_grad = use_gm_for_backward_data_grad(saved_mode)
@@ -188,6 +204,8 @@ def backward_workspace_size(epr, r, k, n, ep, saved_mode=SAVE_BF16,
     offset += align_up(2 * r * n, ALIGN_512)                   # dZ [r, n]
     offset += align_up(r * n, ALIGN_512)                       # Hp [r, n]
     offset += align_up(4 * r * backward_topk_partial_count(saved_mode, f), ALIGN_512)  # dpProducts
+    if use_streamed_topk_grad(saved_mode, f):                  # wideDp [vectorCores, F] fp32
+        offset += vector_cores * f * 4
     offset += align_up(4 * epr * 16, ALIGN_128)                # control / dispatchReady
     offset += align_up(4, ALIGN_32)                            # aivReady
     offset += align_up(4, ALIGN_32)                            # hDone
@@ -197,11 +215,9 @@ def backward_workspace_size(epr, r, k, n, ep, saved_mode=SAVE_BF16,
     if gm_data_grad:
         offset += align_up(4 * epr * 16, ALIGN_128)            # doReleased
 
-    if split_experts is None:
-        split_experts = default_backward_dispatch_split_experts(saved_mode, epr)
-    producers = max(1, aic // ep) if ep > 0 else 1
-    total = align_up(offset, 64) + backward_dispatch_progress_size(split_experts, ep, producers, saved_mode)
-    if split_experts and use_backward_staged_wave(saved_mode, f):
+    total = offset
+    split_experts = default_backward_dispatch_split_experts(saved_mode, epr)
+    if split_experts and (use_backward_staged_wave(saved_mode, f) or use_recompute_dhp_row_ready(saved_mode, f)):
         total = align_up(total, 64) + ((r + 127) // 128 + epr) * 64
     return total
 
@@ -253,3 +269,4 @@ if __name__ == "__main__":
                         "backward_none", "backward_saved"):
                 v = row[key]
                 print(f"  {key:<20} {v:>14,} B   {v / MiB:10.2f} MiB")
+
