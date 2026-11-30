@@ -142,7 +142,7 @@ main{flex:1;min-width:0}
   padding:10px 16px 12px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;color:var(--muted);
   box-shadow:inset 0 -3px transparent}
 .tabbar button.active{color:var(--accent);box-shadow:inset 0 -3px var(--accent)}
-body.mem .layout > aside.cfg{display:none}
+body.mem .layout > aside.cfg,body.noside .layout > aside.cfg{display:none}
 /* ---------- 显存页 ---------- */
 .errbox{display:none;margin-bottom:14px;background:#fef2f2;border:1px solid #fecaca;
   color:#b91c1c;border-radius:8px;padding:9px 13px;font-size:13px}
@@ -247,7 +247,7 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
 <body>
 <header>
   <h1>MegaMoe 计算器</h1>
-  <div class="sub">Roofline 竞速 · 显存账本 · 实测 MFU —— 纯理论估算，不依赖 NPU</div>
+  <div class="sub">演进路线 · 显存账本 · 流水排布 · 算力利用率 —— 纯理论估算，不依赖 NPU</div>
 </header>
 <div id="err"></div>
 <div class="layout">
@@ -2391,6 +2391,7 @@ $('#btn-link').addEventListener('click', () => copyText(location.href));
 // ---------- Tab 切换 ----------
 function setTab(t){
   document.body.classList.toggle('mem', t === 'mem');
+  document.body.classList.toggle('noside', t === 'road' || t === 'pipe' || t === 'mem');
   $('#tabRoofline').style.display = t === 'roof' ? '' : 'none';
   $('#tabMemory').style.display = t === 'mem' ? '' : 'none';
   $('#tabMfu').style.display = t === 'mfu' ? '' : 'none';
@@ -2481,6 +2482,7 @@ document.querySelectorAll('details.detcard > summary').forEach(s =>
 </script>
 </body>
 </html>
+
 
 
 
