@@ -335,6 +335,7 @@ details.about pre{background:#f6f9fb;border:1px solid var(--line);border-radius:
     <div class="toolgrid">
       <button class="toolcard" data-open="mem"><b>🧠 显存分析</b><span>MegaMoe BF16 前向/反向的 HBM 账本：saved / dispatch 输出 / transient / backward / SHMEM / 权重，逐字段对齐 kernel 布局。</span></button>
       <button class="toolcard" data-open="pipe"><b>🔀 流水</b><span>前向 Wave 五阶段与反向 128 行块就绪链；含示意甘特、事件命名对照，可导入 timer CSV 画真实时间线。</span></button>
+      <a class="toolcard" href="pipeline-figure.html" target="_blank" rel="noopener"><b>🖼 流水图（完整版）</b><span>独立的核内流水示意图（汇报用），新标签打开；含 Wave 内阶段排布与 AIC/AIV 分工。</span></a>
       <button class="toolcard" data-open="mfu"><b>📐 实测 MFU</b><span>输入 bench 耗时算 achieved TFLOPS / MFU%；含计算地板、融合上限与 baseline 加速比。</span></button>
       <button class="toolcard" data-open="roof"><b>⏱ 理论 Roofline</b><span>GEMM 计算与通信竞速：EP 扫描下的耗时地板、融合加速上限与瓶颈腿分解。</span></button>
     </div>
@@ -498,6 +499,7 @@ N = 4 × max(三条腿 流量÷带宽)          ← 每层 4 趟通信（fwd/bwd
   <div id="tabPipe" style="display:none">
     <div class="echo">依据 DeepEP main@e18a161：experiments/megamoe/README.md「BF16 前向缓冲 / BF16 反向调度 / 核内打点」三节，与 mega_moe_wave_bf16.hpp 的 stage 序列。纯结构说明，不含实测耗时。</div>
 
+    <div style="margin:0 2px 10px"><a class="xbtn" href="pipeline-figure.html" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;padding:5px 12px">打开完整流水图 ↗</a></div>
     <div class="sec-h">⓪ 流水示意<span class="sec-sub">讲方案用：只表达"谁和谁重叠、先后顺序"，块宽不代表实测比例</span></div>
     <div class="card" id="pipeSchematic">
       <div class="mfurow">

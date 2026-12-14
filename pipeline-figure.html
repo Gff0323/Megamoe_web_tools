@@ -1,0 +1,360 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MegaMoE BF16 核内流水图（汇报简洁版）</title>
+  <script src="vendor/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-6xl mx-auto px-5 py-5 space-y-4">
+
+    <!-- Toolbar -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-base font-semibold text-[var(--foreground)]">MegaMoE BF16 核内流水图（领导汇报 · 简洁大块版）</h1>
+        <p class="text-xs text-[var(--muted-foreground)]">精简 Wave 数量、放大色块与字号，3 秒看懂通信计算重叠、8 槽省显存与反向填气泡；支持导出 PPT 高清图</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-xs">
+          <button id="btn-theme-light" class="px-2.5 py-1 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]">白底（PPT）</button>
+          <button id="btn-theme-dark" class="px-2.5 py-1 rounded-md font-medium text-[var(--muted-foreground)]">深底（暗色）</button>
+        </div>
+        <button id="btn-dl-svg" class="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] hover:bg-[var(--secondary)]">下载 SVG</button>
+        <button id="btn-dl-png" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">导出 2× 高清 PNG</button>
+      </div>
+    </div>
+
+    <!-- SVG Container -->
+    <div class="rounded-xl border border-[var(--border)] overflow-x-auto bg-[var(--card)] p-3 flex justify-center">
+      <div id="svg-host" class="w-full min-w-[920px]"></div>
+    </div>
+
+  </div>
+
+  <script>
+    const PALETTES = {
+      light: {
+        bg: '#FFFFFF',
+        panelBg: '#F8FAFC',
+        panelBorder: '#CBD5E1',
+        laneBg: '#F1F5F9',
+        laneBorder: '#E2E8F0',
+        title: '#0F172A',
+        sub: '#475569',
+        muted: '#64748B',
+        textOnColor: '#FFFFFF',
+        arrow: '#334155',
+        dispatch: '#2563EB',
+        gmm1:     '#7C3AED',
+        swiglu:   '#D97706',
+        gmm2:     '#0891B2',
+        combine:  '#0D9488',
+        early:    '#16A34A',
+        dw:       '#4F46E5',
+        pillBg:   '#EFF6FF',
+        pillBorder:'#BFDBFE',
+        pillText: '#1E40AF',
+      },
+      dark: {
+        bg: '#0B1120',
+        panelBg: '#111827',
+        panelBorder: '#334155',
+        laneBg: '#1E293B',
+        laneBorder: '#334155',
+        title: '#F8FAFC',
+        sub: '#CBD5E1',
+        muted: '#94A3B8',
+        textOnColor: '#FFFFFF',
+        arrow: '#CBD5E1',
+        dispatch: '#3B82F6',
+        gmm1:     '#8B5CF6',
+        swiglu:   '#F59E0B',
+        gmm2:     '#06B6D4',
+        combine:  '#14B8A6',
+        early:    '#22C55E',
+        dw:       '#6366F1',
+        pillBg:   '#172554',
+        pillBorder:'#3B82F6',
+        pillText: '#BFDBFE',
+      }
+    };
+
+    let mode = 'light';
+    const FONT = "system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
+
+    function block(x, y, w, h, fill, line1, line2 = '', textColor = '#FFFFFF') {
+      const fs1 = w < 44 ? 10.5 : (w < 60 ? 12 : 13.5);
+      const fs2 = w < 44 ? 9.5 : 11;
+      return `
+        <g>
+          <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="${fill}" />
+          ${line2
+            ? `<text x="${x + w/2}" y="${y + h/2 - 3}" text-anchor="middle" fill="${textColor}" font-size="${fs1}" font-weight="700" font-family="${FONT}">${line1}</text>
+               <text x="${x + w/2}" y="${y + h/2 + 12}" text-anchor="middle" fill="${textColor}" fill-opacity="0.9" font-size="${fs2}" font-family="${FONT}">${line2}</text>`
+            : `<text x="${x + w/2}" y="${y + h/2 + 5}" text-anchor="middle" fill="${textColor}" font-size="${fs1}" font-weight="700" font-family="${FONT}">${line1}</text>`
+          }
+        </g>
+      `;
+    }
+
+    function buildSVG(p) {
+      const W = 1160, H = 758;
+      const X0 = 162;  // swimlane left
+      const LW = 960;  // swimlane width
+      const LH = 48;   // big, chunky lane height!
+
+      // ===== FORWARD COORDINATES (Strict 2:1 ratio: GMM1=104px, GMM2=52px) =====
+      const fAic  = 150;
+      const fAiv0 = 212;
+      const fAiv1 = 274;
+
+      const fwdSvg = `
+        <!-- Prologue -->
+        ${block(X0 + 6, fAiv0 + 4, 52, LH - 8, p.swiglu, '路由', '准备')}
+        ${block(X0 + 6, fAiv1 + 4, 52, LH - 8, p.swiglu, '路由', '准备')}
+
+        <!-- AIV_1: Dispatch W0..W3 -> Combine W0..W3 -->
+        ${block(X0 + 64,  fAiv1 + 4, 64, LH - 8, p.dispatch, 'D0')}
+        ${block(X0 + 132, fAiv1 + 4, 64, LH - 8, p.dispatch, 'D1')}
+        ${block(X0 + 200, fAiv1 + 4, 64, LH - 8, p.dispatch, 'D2')}
+        ${block(X0 + 268, fAiv1 + 4, 64, LH - 8, p.dispatch, 'D3')}
+
+        ${block(X0 + 404, fAiv1 + 4, 58, LH - 8, p.combine, 'C0')}
+        ${block(X0 + 568, fAiv1 + 4, 58, LH - 8, p.combine, 'C1')}
+        ${block(X0 + 732, fAiv1 + 4, 58, LH - 8, p.combine, 'C2')}
+        ${block(X0 + 794, fAiv1 + 4, 58, LH - 8, p.combine, 'C3')}
+
+        <!-- AIC (Cube): Strict 2:1 (GMM1 = 104px, GMM2 = 52px) -->
+        ${block(X0 + 132, fAic + 4, 104, LH - 8, p.gmm1, 'GMM1', 'W0')}
+        ${block(X0 + 240, fAic + 4, 104, LH - 8, p.gmm1, 'GMM1', 'W1')}
+        ${block(X0 + 348, fAic + 4, 52,  LH - 8, p.gmm2, 'GMM2', 'W0')}
+        ${block(X0 + 404, fAic + 4, 104, LH - 8, p.gmm1, 'GMM1', 'W2')}
+        ${block(X0 + 512, fAic + 4, 52,  LH - 8, p.gmm2, 'GMM2', 'W1')}
+        ${block(X0 + 568, fAic + 4, 104, LH - 8, p.gmm1, 'GMM1', 'W3')}
+        ${block(X0 + 676, fAic + 4, 52,  LH - 8, p.gmm2, 'GMM2', 'W2')}
+        ${block(X0 + 732, fAic + 4, 52,  LH - 8, p.gmm2, 'GMM2', 'W3')}
+
+        <!-- AIV_0: SwiGLU W0..W3 (~0.45x of GMM1, hidden under AIC) -->
+        ${block(X0 + 240, fAiv0 + 4, 62, LH - 8, p.swiglu, 'SwiGLU', 'W0')}
+        ${block(X0 + 348, fAiv0 + 4, 62, LH - 8, p.swiglu, 'SwiGLU', 'W1')}
+        ${block(X0 + 512, fAiv0 + 4, 62, LH - 8, p.swiglu, 'SwiGLU', 'W2')}
+        ${block(X0 + 676, fAiv0 + 4, 52, LH - 8, p.swiglu, 'SwiGLU', 'W3')}
+
+        <!-- Epilogue: Final Unpermute -->
+        ${block(X0 + 868, fAiv0 + 4, 84, LH - 8, p.combine, '归并输出', '写入 y')}
+        ${block(X0 + 868, fAiv1 + 4, 84, LH - 8, p.combine, '归并输出', '写入 y')}
+
+        <!-- Clean curved dependency arrows for Wave 0 only -->
+        <path d="M ${X0+96} ${fAiv1+4} C ${X0+96} ${fAiv0+20}, ${X0+156} ${fAiv0+20}, ${X0+156} ${fAic+LH-3}" fill="none" stroke="${p.dispatch}" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
+        <path d="M ${X0+216} ${fAic+LH-3} C ${X0+230} ${fAic+LH+8}, ${X0+250} ${fAiv0-6}, ${X0+264} ${fAiv0+3}" fill="none" stroke="${p.gmm1}" stroke-width="2" marker-end="url(#arr-purple)" />
+        <path d="M ${X0+302} ${fAiv0+14} C ${X0+330} ${fAiv0+4}, ${X0+350} ${fAic+LH+12}, ${X0+366} ${fAic+LH-3}" fill="none" stroke="${p.swiglu}" stroke-width="2" marker-end="url(#arr-amber)" />
+        <path d="M ${X0+388} ${fAic+LH-3} C ${X0+406} ${fAiv0+22}, ${X0+426} ${fAiv0+22}, ${X0+426} ${fAiv1+3}" fill="none" stroke="${p.gmm2}" stroke-width="2" marker-end="url(#arr-cyan)" />
+
+        <!-- Single Unified Bottom Callout -->
+        <text x="${X0 + 470}" y="${fAiv1 + LH + 22}" text-anchor="middle" fill="${p.gmm1}" font-size="12" font-weight="700" font-family="${FONT}">核心优势 ①（前向）：单 Kernel 按 Wave 随到随算，AIC 连续交错算 GMM1 / GMM2（不等激活），把 SwiGLU 与 Dispatch / Combine 全藏在计算背后</text>
+      `;
+
+      // ===== BACKWARD COORDINATES (Strict 2:1 ratio: 1 unit = 64px -> G2Grad_E=dW2=64px, GMM1Grad=dW1=128px) =====
+      const bAic  = 460;
+      const bAiv0 = 522;
+      const bAiv1 = 584;
+
+      const d1 = X0 + 244;
+      const d2 = X0 + 618;
+
+      const bwdSvg = `
+        <!-- Phase dividers -->
+        <line x1="${d1}" y1="${bAic - 22}" x2="${d1}" y2="${bAiv1 + LH + 6}" stroke="${p.panelBorder}" stroke-width="1.5" stroke-dasharray="5 4" />
+        <line x1="${d2}" y1="${bAic - 22}" x2="${d2}" y2="${bAiv1 + LH + 6}" stroke="${p.panelBorder}" stroke-width="1.5" stroke-dasharray="5 4" />
+        <text x="${(X0 + d1)/2}" y="${bAic - 10}" text-anchor="middle" fill="${p.early}" font-size="12" font-weight="700" font-family="${FONT}">阶段一：Wave 反向 · 提前 dW2 填气泡</text>
+        <text x="${(d1 + d2)/2}" y="${bAic - 10}" text-anchor="middle" fill="${p.dw}" font-size="12" font-weight="700" font-family="${FONT}">阶段二：按专家交错 · 藏 Combine</text>
+        <text x="${(d2 + X0 + LW)/2}" y="${bAic - 10}" text-anchor="middle" fill="${p.combine}" font-size="12" font-weight="700" font-family="${FONT}">阶段三：dW1 · 藏归并 &amp; dP</text>
+
+        <!-- Step 0: AIV_BW_GATHER on both AIV_0 & AIV_1 -->
+        ${block(X0 + 4, bAiv0 + 4, 42, LH - 8, p.swiglu, '梯度', '准备')}
+        ${block(X0 + 4, bAiv1 + 4, 42, LH - 8, p.swiglu, '梯度', '准备')}
+
+        <!-- Phase 1: W0, W1 (E0) and W2, W3 (E1); D(42px) > G2G(32px) > SwG(30px) -->
+        ${block(X0 + 50,  bAiv0 + 4, 42, LH - 8, p.dispatch, 'D0', 'W0')}
+        ${block(X0 + 95,  bAiv0 + 4, 42, LH - 8, p.dispatch, 'D1', 'W1')}
+        ${block(X0 + 140, bAiv0 + 4, 42, LH - 8, p.dispatch, 'D2', 'W2')}
+        ${block(X0 + 185, bAiv0 + 4, 42, LH - 8, p.dispatch, 'D3', 'W3')}
+
+        ${block(X0 + 60,  bAic + 4, 32, LH - 8, p.gmm1,  'G2G', 'W0')}
+        ${block(X0 + 95,  bAic + 4, 32, LH - 8, p.gmm1,  'G2G', 'W1')}
+        ${block(X0 + 134, bAic + 4, 32, LH - 8, p.gmm1,  'G2G', 'W2')}
+        ${block(X0 + 169, bAic + 4, 32, LH - 8, p.early, 'dW2', '早E0')}
+        ${block(X0 + 204, bAic + 4, 32, LH - 8, p.gmm1,  'G2G', 'W3')}
+
+        ${block(X0 + 78,  bAiv1 + 4, 30, LH - 8, p.swiglu, 'SwG', 'W0')}
+        ${block(X0 + 116, bAiv1 + 4, 30, LH - 8, p.swiglu, 'SwG', 'W1')}
+        ${block(X0 + 158, bAiv1 + 4, 30, LH - 8, p.swiglu, 'SwG', 'W2')}
+        ${block(X0 + 206, bAiv1 + 4, 30, LH - 8, p.swiglu, 'SwG', 'W3')}
+
+        <!-- Phase 2: Strict 2:1 -> dW2*(32px, +32px early = 64px) -> GMM1Grad E0(128px) -> dW2 E1(64px) -> GMM1Grad E1(128px) -->
+        ${block(d1 + 6,   bAic + 4, 32,  LH - 8, p.dw,   'dW2*',     'E0')}
+        ${block(d1 + 42,  bAic + 4, 128, LH - 8, p.gmm2, 'GMM1Grad', 'E0')}
+        ${block(d1 + 174, bAic + 4, 64,  LH - 8, p.dw,   'dW2',      'E1')}
+        ${block(d1 + 242, bAic + 4, 128, LH - 8, p.gmm2, 'GMM1Grad', 'E1')}
+
+        <!-- AIV_0 Combine E0 overlaps dW2 E1 (64px) -->
+        ${block(d1 + 174, bAiv0 + 4, 70, LH - 8, p.combine, 'C0', '回传 dX')}
+
+        <!-- Phase 3: Strict 2:1 -> dW1 E0(128px) -> dW1 E1(128px) -->
+        ${block(d2 + 6,   bAic + 4, 128, LH - 8, p.dw, 'dW1', 'E0')}
+        ${block(d2 + 138, bAic + 4, 128, LH - 8, p.dw, 'dW1', 'E1')}
+
+        <!-- C1 overlaps start of dW1 E0 -->
+        ${block(d2 + 6,   bAiv0 + 4, 68, LH - 8, p.combine, 'C1', '回传 dX')}
+
+        <!-- After Combine barrier: both AIV_0 & AIV_1 run 归并 dX -> 回传 dP (normal balanced ~0.3ms, much shorter than dW1!) -> 归并 dP -->
+        ${block(d2 + 80,  bAiv0 + 4, 48, LH - 8, p.combine,  '归并', 'dX')}
+        ${block(d2 + 132, bAiv0 + 4, 62, LH - 8, p.dispatch, '回传 dP', '归约发送')}
+        ${block(d2 + 206, bAiv0 + 4, 48, LH - 8, p.combine,  '归并', 'dP')}
+
+        ${block(d2 + 80,  bAiv1 + 4, 48, LH - 8, p.combine,  '归并', 'dX')}
+        ${block(d2 + 132, bAiv1 + 4, 62, LH - 8, p.dispatch, '回传 dP', '归约发送')}
+        ${block(d2 + 206, bAiv1 + 4, 48, LH - 8, p.combine,  '归并', 'dP')}
+
+        <!-- Clean curved dependency arrows for Backward -->
+        <!-- 1. D0(W0) -> G2G(W0) -->
+        <path d="M ${X0+68} ${bAiv0+4} L ${X0+68} ${bAic+LH-3}" fill="none" stroke="${p.dispatch}" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#arr-blue)" />
+        <!-- 2. G2G(W0) -> SwG(W0) -->
+        <path d="M ${X0+86} ${bAic+LH-3} C ${X0+94} ${bAiv0+20}, ${X0+92} ${bAiv0+36}, ${X0+92} ${bAiv1+3}" fill="none" stroke="${p.gmm1}" stroke-width="2" marker-end="url(#arr-purple)" />
+        <!-- 3. SwG(W1) -> Early dW2(E0) -->
+        <path d="M ${X0+144} ${bAiv1+4} C ${X0+164} ${bAiv0+32}, ${X0+176} ${bAiv0+10}, ${X0+182} ${bAic+LH-3}" fill="none" stroke="${p.early}" stroke-width="2" marker-end="url(#arr-green)" />
+        <!-- 4. GMM1Grad(E0) -> C0(回传 dX) -->
+        <path d="M ${d1+160} ${bAic+LH-3} C ${d1+174} ${bAic+LH+12}, ${d1+184} ${bAiv0-10}, ${d1+194} ${bAiv0+3}" fill="none" stroke="${p.gmm2}" stroke-width="2" marker-end="url(#arr-cyan)" />
+
+        <!-- Bottom Callouts (2 clean lines) -->
+        <text x="${X0 + LW/2}" y="${bAiv1 + LH + 20}" text-anchor="middle" fill="${p.early}" font-size="12" font-weight="700" font-family="${FONT}">核心优势 ②（反向阶段一）：按 Wave 随到随算，大幅减少 Dispatch 通信暴露；AIC 等通信时动态插空「提前算 dW2」填平空泡、提升 GMM 利用率</text>
+        <text x="${X0 + LW/2}" y="${bAiv1 + LH + 39}" text-anchor="middle" fill="${p.dw}" font-size="12" font-weight="700" font-family="${FONT}">核心优势 ③（反向阶段二/三）：Token 已全部在本地，切回整专家粒度提升算力利用率，按专家交错藏尽 Combine / dP 通信</text>
+      `;
+
+      function laneRows(yAic, yAiv0, yAiv1, rAic, rAiv0, rAiv1) {
+        return `
+          <text x="34" y="${yAic + 21}" fill="${p.title}" font-size="14" font-weight="800" font-family="${FONT}">AIC (Cube)</text>
+          <text x="34" y="${yAic + 38}" fill="${p.muted}" font-size="11" font-family="${FONT}">${rAic}</text>
+          <rect x="${X0}" y="${yAic}" width="${LW}" height="${LH}" rx="8" fill="${p.laneBg}" stroke="${p.laneBorder}" />
+
+          <text x="34" y="${yAiv0 + 21}" fill="${p.title}" font-size="14" font-weight="800" font-family="${FONT}">AIV_0 (Vec 0)</text>
+          <text x="34" y="${yAiv0 + 38}" fill="${p.muted}" font-size="11" font-family="${FONT}">${rAiv0}</text>
+          <rect x="${X0}" y="${yAiv0}" width="${LW}" height="${LH}" rx="8" fill="${p.laneBg}" stroke="${p.laneBorder}" />
+
+          <text x="34" y="${yAiv1 + 21}" fill="${p.title}" font-size="14" font-weight="800" font-family="${FONT}">AIV_1 (Vec 1)</text>
+          <text x="34" y="${yAiv1 + 38}" fill="${p.muted}" font-size="11" font-family="${FONT}">${rAiv1}</text>
+          <rect x="${X0}" y="${yAiv1}" width="${LW}" height="${LH}" rx="8" fill="${p.laneBg}" stroke="${p.laneBorder}" />
+        `;
+      }
+
+      return `
+<svg id="megamoe-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="100%" height="auto" style="display:block;border-radius:8px;">
+  <defs>
+    <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${p.dispatch}"/></marker>
+    <marker id="arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${p.gmm1}"/></marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${p.swiglu}"/></marker>
+    <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${p.gmm2}"/></marker>
+    <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${p.early}"/></marker>
+  </defs>
+
+  <rect width="${W}" height="${H}" fill="${p.bg}" />
+
+  <!-- Header -->
+  <text x="24" y="38" fill="${p.title}" font-size="22" font-weight="800" font-family="${FONT}">MegaMoE BF16：单核全融合前反向流水架构</text>
+  <text x="24" y="60" fill="${p.sub}" font-size="13" font-family="${FONT}">昇腾 Ascend950（1 Cube + 2 Vector 异构协同）· 统一支持推理与训练</text>
+
+  <!-- 3 Executive Highlight Pills (2-line premium style) -->
+  <g transform="translate(546, 16)" font-family="${FONT}">
+    <rect x="0" y="0" width="224" height="44" rx="12" fill="${p.pillBg}" stroke="${p.pillBorder}" />
+    <text x="112" y="18" text-anchor="middle" fill="${p.pillText}" font-size="12" font-weight="800">MegaKernel 单核全融合</text>
+    <text x="112" y="34" text-anchor="middle" fill="${p.sub}" font-size="10.5" font-weight="600">消 Host 下发 / 通信调用 / 同步边界开销</text>
+
+    <rect x="234" y="0" width="166" height="44" rx="12" fill="${p.pillBg}" stroke="${p.pillBorder}" />
+    <text x="317" y="18" text-anchor="middle" fill="${p.pillText}" font-size="12" font-weight="800">Wave 细粒度流水</text>
+    <text x="317" y="34" text-anchor="middle" fill="${p.sub}" font-size="10.5" font-weight="600">压低 Dispatch / Combine 暴露</text>
+
+    <rect x="410" y="0" width="184" height="44" rx="12" fill="${p.pillBg}" stroke="${p.pillBorder}" />
+    <text x="502" y="18" text-anchor="middle" fill="${p.pillText}" font-size="12" font-weight="800">反向 GMM 调度优化</text>
+    <text x="502" y="34" text-anchor="middle" fill="${p.sub}" font-size="10.5" font-weight="600">提前 dW2 填泡 · 整专家提利用率</text>
+  </g>
+
+  <!-- PANEL 1: FORWARD -->
+  <rect x="20" y="80" width="1120" height="278" rx="12" fill="${p.panelBg}" stroke="${p.panelBorder}" stroke-width="1.3" />
+  <text x="36" y="108" fill="${p.title}" font-size="15.5" font-weight="800" font-family="${FONT}">一、前向融合流水（以 2 专家 E0/E1 = 4 Wave W0–W3 为例 · 全程按 Wave 流水）</text>
+  ${laneRows(fAic, fAiv0, fAiv1, '矩阵计算核', '激活与保存核', '跨卡通信核')}
+  ${fwdSvg}
+
+  <!-- PANEL 2: BACKWARD -->
+  <rect x="20" y="376" width="1120" height="310" rx="12" fill="${p.panelBg}" stroke="${p.panelBorder}" stroke-width="1.3" />
+  <text x="36" y="404" fill="${p.title}" font-size="15.5" font-weight="800" font-family="${FONT}">二、反向融合流水（同一组 2 专家 E0/E1：阶段一按 Wave W0–W3，阶段二/三按整专家交错）</text>
+  ${laneRows(bAic, bAiv0, bAiv1, '矩阵计算核', '通信与归并核', '激活反向核')}
+  ${bwdSvg}
+
+  <!-- Legend Footer -->
+  <g transform="translate(26, 710)" font-size="12.5" font-weight="600" font-family="${FONT}" fill="${p.sub}">
+    <rect x="0"   y="0" width="14" height="14" rx="3" fill="${p.dispatch}"/><text x="20"  y="12">Dispatch (D) / 回传 dP</text>
+    <rect x="176" y="0" width="14" height="14" rx="3" fill="${p.gmm1}"/><text x="196" y="12">GMM1 / GMM2Grad</text>
+    <rect x="336" y="0" width="14" height="14" rx="3" fill="${p.swiglu}"/><text x="356" y="12">SwiGLU / SwiGLUGrad</text>
+    <rect x="514" y="0" width="14" height="14" rx="3" fill="${p.gmm2}"/><text x="534" y="12">GMM2 / GMM1Grad</text>
+    <rect x="676" y="0" width="14" height="14" rx="3" fill="${p.combine}"/><text x="696" y="12">Combine (C) / 归并</text>
+    <rect x="836" y="0" width="14" height="14" rx="3" fill="${p.dw}"/><text x="856" y="12">dW1 / dW2</text>
+    <rect x="944" y="0" width="14" height="14" rx="3" fill="${p.early}"/><text x="964" y="12" fill="${p.early}">提前 dW2 (填气泡)</text>
+  </g>
+</svg>
+      `;
+    }
+
+    function render() {
+      document.getElementById('svg-host').innerHTML = buildSVG(PALETTES[mode]);
+      const bl = document.getElementById('btn-theme-light');
+      const bd = document.getElementById('btn-theme-dark');
+      if (mode === 'light') {
+        bl.className = 'px-2.5 py-1 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]';
+        bd.className = 'px-2.5 py-1 rounded-md font-medium text-[var(--muted-foreground)]';
+      } else {
+        bd.className = 'px-2.5 py-1 rounded-md font-medium bg-[var(--primary)] text-[var(--primary-foreground)]';
+        bl.className = 'px-2.5 py-1 rounded-md font-medium text-[var(--muted-foreground)]';
+      }
+    }
+
+    document.getElementById('btn-theme-light').onclick = () => { mode = 'light'; render(); };
+    document.getElementById('btn-theme-dark').onclick = () => { mode = 'dark'; render(); };
+
+    document.getElementById('btn-dl-svg').onclick = () => {
+      const svgStr = document.getElementById('svg-host').innerHTML.trim();
+      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `megamoe_bf16_executive_${mode}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById('btn-dl-png').onclick = () => {
+      const svgStr = document.getElementById('svg-host').innerHTML.trim();
+      const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 1160 * 2;
+        canvas.height = 758 * 2;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(2, 2);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        const pngUrl = canvas.toDataURL('image/png');
+        const a = document.createElement('a');
+        a.href = pngUrl;
+        a.download = `megamoe_bf16_executive_${mode}_2x.png`;
+        a.click();
+      };
+      img.src = url;
+    };
+
+    render();
+  </script>
+</body>
+</html>

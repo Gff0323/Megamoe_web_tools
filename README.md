@@ -87,6 +87,8 @@ N = 4 × max(三条腿 流量÷带宽)          # 每层 4 趟（fwd/bwd × disp
   transient / backward（模式相关）/ SHMEM / 权重 / IO，逐字段形状、对齐公式、字节数与反向消费方式），可导出 CSV
 - **存算决策表**（折叠）：每块数据的生命周期（F→B 驻留 / F→B·可释放 / 仅 F / 仅 B / 全程）、
   前向处理、反向获取方式与理由，随保存模式联动
+- **🖼 流水图（完整版）**：独立页面 `pipeline-figure.html`（汇报用），从工具页或流水页新标签打开；
+  原文件只改了一行 —— Tailwind 从 gstatic CDN 换成本地 `vendor/tailwindcss.min.js`，内网可用
 - **🔀 流水页**（第三个 Tab）：
   - **⓪ 流水示意**：前向/反向切换、4/8 波展开的示意甘特（三车道 = AIC/AIV0/AIV1），
     块宽与阶段均值**取自真实 trace**（`SCHED_MEAS`，见下），只把 33 波压成 4/8 波展示。
@@ -166,6 +168,7 @@ UDMA 后端仅在 `codex/deepep-udma-backend` 分支，`main` 已改走 URMA pee
 > 本目录位于独立 worktree `C:\MegaMoe\roofline_web`（分支 `roofline-web-tool`），
 > 与其他 worktree 隔离，避免被 `git clean` / 分支清理误删。日常起服务：
 > `python -m http.server 8791 --directory C:\MegaMoe\roofline_web\test\bigop_fused\roofline_web`
+
 
 
 

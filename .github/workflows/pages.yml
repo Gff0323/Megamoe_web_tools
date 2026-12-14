@@ -1,4 +1,4 @@
-name: Deploy GitHub Pages
+﻿name: Deploy GitHub Pages
 
 on:
   push:
@@ -40,6 +40,13 @@ jobs:
           touch _site/.nojekyll
           cmp index.html _site/index.html
           sha256sum index.html _site/index.html
+          # 完整流水图（独立页面，含本地 vendored Tailwind）
+          cp pipeline-figure.html _site/pipeline-figure.html
+          mkdir -p _site/vendor
+          cp vendor/tailwindcss.min.js _site/vendor/tailwindcss.min.js
+          cmp pipeline-figure.html _site/pipeline-figure.html
+          cmp vendor/tailwindcss.min.js _site/vendor/tailwindcss.min.js
+          sha256sum pipeline-figure.html _site/pipeline-figure.html
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4

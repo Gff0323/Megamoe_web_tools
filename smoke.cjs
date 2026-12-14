@@ -40,6 +40,7 @@ ok(!html.includes('<aside class="card cfg"'), "无左侧配置栏（Roofline 配
 ok(html.includes("演进路线 · 显存账本 · 流水排布 · 算力利用率"), "页头副标题覆盖全部页面");
 ok(html.includes("in-mfu-m") && html.includes("in-mfu-cube"), "MFU 页自带模型参数");
 ok(html.includes("data-shape=\"v4pro\"") && html.includes("MODEL_SHAPES"), "典型模型 shape 预设");
+ok(html.includes("pipeline-figure.html"), "流水图入口链接");
 ok(html.includes("configs/deepseek_v4_pro.json"), "预设标注数据来源");
 ok(html.includes(".cfg.incfg{") && html.includes("cfgt"), "Roofline 配置卡样式");
 ok(html.includes("两个关键节点") && html.includes(".tl:before"), "时间线样式与说明");
@@ -72,6 +73,16 @@ for (const v of ["529408", "1074271232", "554177536", "939655168",
   ok(html.includes(v), `锚点常量 ${v}`);
 ok(html.includes("/*MODEL-START*/") && html.includes("/*MODEL-END*/"), "MODEL 标记");
 ok(html.includes("/*MEM-MODEL-START*/") && html.includes("/*MEM-MODEL-END*/"), "MEM-MODEL 标记");
+
+// 独立页面：流水图 + vendored 依赖
+const figPath = path.join(path.dirname(file), "pipeline-figure.html");
+if (require("fs").existsSync(figPath)){
+  const fig = require("fs").readFileSync(figPath, "utf8");
+  ok(fig.includes("vendor/tailwindcss.min.js"), "流水图引用本地 tailwind");
+  ok(!fig.includes("gstatic.com"), "流水图无外网 CDN 依赖");
+  ok(require("fs").existsSync(path.join(path.dirname(file), "vendor", "tailwindcss.min.js")), "vendored tailwind 存在");
+  ok(fig.includes("MegaMoE BF16"), "流水图标题");
+} else { ok(false, "pipeline-figure.html 缺失"); }
 
 // ---------- 2) 运行时渲染守卫 ----------
 function makeEl(tag, value) {
@@ -220,6 +231,7 @@ const total = `SMOKE ${fails ? "FAIL" : "OK"} (${fails} 失败 / ${checks} 项)`
   (fails ? "" : " — 数值动态校验: node verify_model.mjs ref/r.csv ref/e.csv ref/layout_ref.json");
 console.log(total);
 process.exit(fails ? 1 : 0);
+
 
 
 
